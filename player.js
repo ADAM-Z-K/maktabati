@@ -68,7 +68,7 @@ function qIndex() { return cur ? queue.findIndex(q => q.id === cur.id) : -1; }
 function next() { const i = qIndex(); if (i >= 0 && i < queue.length - 1) playItem(queue[i + 1], queue, 0, true, cur.parentName); else toast('هذا آخر جزء'); }
 function prev() { const i = qIndex(); if (audio.currentTime > 5 || i <= 0) { audio.currentTime = 0; return; } playItem(queue[i - 1], queue, 0, true, cur.parentName); }
 function setSpeed() { const i = SPEEDS.indexOf(cfg.speed); cfg.speed = SPEEDS[(i + 1) % SPEEDS.length]; audio.playbackRate = cfg.speed; saveCfg(); renderChips(); }
-function setHue(n) { document.documentElement.style.setProperty('--h', hash(n) % 360); }
+function setHue(n) { document.documentElement.style.setProperty('--h', hue(n)); }
 
 /* ---------- خلفية الموقع: صورة الكتاب المشغّل ---------- */
 let DEFAULT_BG = '';
@@ -172,8 +172,9 @@ const pl = $('#pl'), mini = $('#mini');
 function renderPlayer() {
   if (!cur) {
     pl.innerHTML = `<div class="pempty"><div class="float">${bookWave(46)}</div><span>اختر كتاباً من المكتبة<br>وبيظهر هنا.</span></div>`;
-    mini.classList.remove('show'); setBg(''); return;
+    mini.classList.remove('show'); document.body.classList.remove('has-cur'); setBg(''); return;
   }
+  document.body.classList.add('has-cur');
   const i = qIndex(), n = queue.length;
   const sk = cfg.skip;
   pl.innerHTML = `
@@ -181,8 +182,8 @@ function renderPlayer() {
       <span class="nowp"><span class="live">${bookWave(16)}</span><span class="ell">${esc(cur.parentName || 'كتاب فردي')}</span></span>
       <button class="ib g" data-a="queue" aria-label="قائمة الأجزاء" ${n > 1 ? '' : 'style="visibility:hidden"'}>${I.list}</button></div>
     <div class="pcwrap">${cover(cur.parentName || cur.name, cur.artU || cur.thumbL || cur.thumb || covers[cur.parent], 'pcover')}</div>
-    <div class="ptitle"><div style="min-width:0"><h2>${esc(base(cur.name))}</h2><span class="sub">${n > 1 ? `${arNum(i + 1)} من ${arNum(n)}` : esc(cur.parentName || '')}</span></div>
-      <div style="display:flex;gap:8px"><button class="ib g" data-a="book" data-id="${esc(cur.id)}" data-parent="${esc(cur.parent || '')}" aria-label="خيارات الكتاب">${I.tagS}</button><button class="ib g" data-a="mark" aria-label="إضافة علامة مرجعية (B)">${I.markPlus}</button></div></div>
+    <div class="ptitle"><div style="min-width:0"><h2 id="plT">${esc(base(cur.name))}</h2><span class="sub">${n > 1 ? `${arNum(i + 1)} من ${arNum(n)}` : esc(cur.parentName || '')}</span></div>
+      <button class="ib g" data-a="book" data-id="${esc(cur.id)}" data-parent="${esc(cur.parent || '')}" aria-label="خيارات الكتاب: تصنيف وتصدير">${I.more}</button></div>
     <div><div class="seek" id="seek" role="slider" tabindex="0" aria-label="موضع التشغيل" aria-valuemin="0"><div class="tr"></div><div class="fl" id="sFl"></div><div id="sMk"></div><div class="th" id="sTh"></div></div>
       <div class="times"><span id="tCur">0:00</span><span id="tRem">-0:00</span></div></div>
     <div class="ctrls">
@@ -219,6 +220,7 @@ function renderChips() {
   const sl = sleep.mode === 'end' ? 'نهاية الجزء' : sleep.mode ? fmt((sleep.at - Date.now()) / 1000) : 'مؤقت النوم';
   c.innerHTML = `<button class="chip g mono" data-a="speed" aria-label="سرعة التشغيل">${cfg.speed}×</button>
     <button class="chip g ${sleep.mode ? 'on' : ''}" data-a="sleep">${I.moon}<span id="slT" class="${sleep.mode && sleep.mode !== 'end' ? 'mono' : ''}">${sl}</span></button>
+    <button class="chip g" data-a="mark" aria-label="إضافة علامة على التوقيت الحالي (B)">${I.markChip} علامة</button>
     <button class="chip g" data-a="note" aria-label="إضافة ملاحظة على التوقيت الحالي (N)">${I.plus} ملاحظة</button>`;
 }
 function curItems(kind) { return cur ? Object.values(data[kind]).filter(x => !x.del && x.item === cur.id).sort((a, b) => a.t - b.t) : []; }
@@ -244,15 +246,41 @@ function bindSeek() {
   s.addEventListener('pointermove', e => { if (drag) { dragT = at(e); renderTime(); } });
   const end = e => { if (!drag) return; drag = false; const t = at(e); dragT = null; audio.currentTime = t; renderTime(); };
   s.addEventListener('pointerup', end); s.addEventListener('pointercancel', () => { drag = false; dragT = null; renderTime(); });
-  s.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { skip(5); e.preventDefault(); e.stopPropagation(); } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { skip(-5); e.preventDefault(); e.stopPropagation(); } });
+  s.addEventListener('keydown', e => {
+    const k = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60 }[e.key];
+    if (k) skip(k);
+    else if (e.key === 'Home' && isFinite(audio.duration)) { audio.currentTime = 0; renderTime(); }
+    else if (e.key === 'End' && isFinite(audio.duration)) { audio.currentTime = Math.max(0, audio.duration - 1); renderTime(); }
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  });
 }
 function refreshLists() {
   const st = main.scrollTop;
   if (rerender) { const was = ANIM; ANIM = false; try { rerender(); } finally { ANIM = was; } }
   main.scrollTop = st;
 }
-function openPlayer() { $('#player').classList.add('open'); }
-function closePlayer() { $('#player').classList.remove('open'); }
+const phone = () => matchMedia('(max-width:899px)').matches;
+let plReturn = null;
+function setInert(on) { ['#shell > #nav', '#main', '#mini', '#totop'].forEach(q => { const el = $(q); if (el) el.inert = on; }); }
+function openPlayer() {
+  const p = $('#player'); if (p.classList.contains('open')) return;
+  plReturn = document.activeElement; p.classList.add('open');
+  if (phone()) { setInert(true); p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); setTimeout(() => { const c = p.querySelector('.close-pl'); if (c) c.focus({ preventScroll: true }); }, 60); }
+}
+function closePlayer() {
+  const p = $('#player'); if (!p.classList.contains('open')) return;
+  p.classList.remove('open'); p.style.transform = ''; setInert(false); p.removeAttribute('role'); p.removeAttribute('aria-modal');
+  if (plReturn && plReturn.isConnected) plReturn.focus({ preventScroll: true }); else { const m = $('#mini .open'); if (m) m.focus({ preventScroll: true }); }
+  plReturn = null;
+}
+/* سحب المشغّل للأسفل يغلقه (الجوال) */
+(() => {
+  const p = $('#player'); let y0 = null, dy = 0;
+  p.addEventListener('touchstart', e => { if (!phone() || p.scrollTop > 0 || e.target.closest('#seek,.seg,textarea,input')) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+  p.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 4) { p.style.transition = 'none'; p.style.transform = `translateY(${dy}px)`; } }, { passive: true });
+  p.addEventListener('touchend', () => { if (y0 == null) return; p.style.transition = ''; if (dy > 110) closePlayer(); else p.style.transform = ''; y0 = null; });
+})();
 
 /* ---------- bookmarks & notes ---------- */
 function newEntry(kind, t, text) {
@@ -274,17 +302,34 @@ function delEntry(kind, id) {
 function afterEntryChange() { renderPanel(); renderMarkers(); const r = route(); if (r.name === 'marks' || r.name === 'notes') render(); }
 
 /* ---------- sheet ---------- */
-const sheet = $('#sheet'); let sheetState = null, sheetGen = 0;
-function openSheet(html) { sheetGen++; sheet.classList.remove('closing'); sheet.innerHTML = `<div class="sheet g">${html}</div>`; sheet.classList.add('open'); ART.scan(sheet); }
+const sheet = $('#sheet'); let sheetState = null, sheetGen = 0, sheetReturn = null;
+function openSheet(html) {
+  sheetGen++;
+  if (!sheet.classList.contains('open')) sheetReturn = document.activeElement;
+  sheet.classList.remove('closing'); sheet.innerHTML = `<div class="sheet g">${html}</div>`; sheet.classList.add('open'); ART.scan(sheet);
+  const h = sheet.querySelector('h2, .bhead b'); if (h) { h.id = 'shH'; sheet.setAttribute('aria-labelledby', 'shH'); }
+  ['#shell', '#mini', '#totop'].forEach(q => { const el = $(q); if (el) el.inert = true; });
+  setTimeout(() => { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector('textarea, input, .opt:not([disabled]), button:not([disabled])'); if (f) f.focus({ preventScroll: true }); } }, 70);
+}
 function closeSheet() {
   const box = sheet.querySelector('.sheet');
   const g0 = sheetGen;
   if (box && !document.body.classList.contains('lite')) { sheet.classList.add('closing'); setTimeout(() => { if (sheetGen !== g0) return; sheet.classList.remove('open', 'closing'); sheet.innerHTML = ''; }, 150); }
   else { sheet.classList.remove('open'); sheet.innerHTML = ''; }
+  ['#shell', '#mini', '#totop'].forEach(q => { const el = $(q); if (el) el.inert = false; });
+  if ($('#player').classList.contains('open') && phone()) setInert(true);
   if (sheetState && sheetState.resume) play();
   sheetState = null;
+  const r = sheetReturn; sheetReturn = null;
+  if (r && r.isConnected && r !== document.body) setTimeout(() => r.focus({ preventScroll: true }), 0);
 }
-sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+/* ملاحظة مكتوبة وما انحفظت؟ لا نرميها بلمسة خاطئة */
+const noteDirty = () => { const s = sheetState, t = $('#shTx'); if (!s || !s.kind || !t) return false; const v = t.value.trim(), ex = s.id && data[s.kind][s.id]; return !!v && v !== (ex ? ex.text : ''); };
+function tryCloseSheet() {
+  if (noteDirty()) { toast('الملاحظة ما انحفظت', 'تجاهلها', () => closeSheet()); const t = $('#shTx'); if (t) t.focus(); return; }
+  closeSheet();
+}
+sheet.addEventListener('click', e => { if (e.target === sheet) tryCloseSheet(); });
 function openEntrySheet(kind, id) {
   const isN = kind === 'notes', ex = id ? data[kind][id] : null;
   if (!ex && !cur) return;
@@ -294,13 +339,15 @@ function openEntrySheet(kind, id) {
   openSheet(`<div class="grab" aria-hidden="true"></div>
     <div class="hdr"><h2 style="margin:0;font-size:20px;font-weight:700">${isN ? (ex ? 'تعديل الملاحظة' : 'ملاحظة جديدة') : 'عنوان العلامة'}</h2><button class="ib g" data-a="sheet-close" aria-label="إغلاق" style="width:40px;height:40px">${I.x}</button></div>
     <div style="display:flex;flex-direction:column;gap:6px"><span class="sub">${esc(ctx)}</span>
-      <div style="display:flex;align-items:center;gap:8px"><button class="btn sm g mono" data-a="shift" data-v="-5" aria-label="قبل 5 ثوانٍ">−5s</button>
+      <div style="display:flex;align-items:center;gap:8px"><button class="btn sm g" data-a="shift" data-v="-5" aria-label="قبل 5 ثوانٍ"><span class="mono">−5</span> ث</button>
       <div class="tchip ${isN ? '' : 'm'}">${I.clock}<span class="mono" id="shT">${fmt(sheetState.t)}</span></div>
-      <button class="btn sm g mono" data-a="shift" data-v="5" aria-label="بعد 5 ثوانٍ">+5s</button></div></div>
+      <button class="btn sm g" data-a="shift" data-v="5" aria-label="بعد 5 ثوانٍ"><span class="mono">+5</span> ث</button></div></div>
     ${isN ? `<label class="field">الملاحظة<textarea class="in" id="shTx" placeholder="اكتب ما خطر لك عند هذه اللحظة…">${esc(ex ? ex.text : '')}</textarea></label>`
       : `<label class="field">العنوان (اختياري)<input class="in" id="shTx" placeholder="مثال: بداية الفصل الثاني" value="${esc(ex ? ex.text : '')}"></label>`}
-    <div class="acts"><button class="btn w" style="flex:1" data-a="sheet-save">حفظ</button><button class="btn g" data-a="sheet-close">إلغاء</button></div>`);
-  setTimeout(() => { const t = $('#shTx'); if (t) t.focus(); }, 60);
+    <div class="acts"><button class="btn w" style="flex:1" data-a="sheet-save"${isN && !(ex && ex.text) ? ' disabled' : ''}>حفظ</button><button class="btn g" data-a="sheet-close">إلغاء</button></div>`);
+  const t = $('#shTx'), sv0 = sheet.querySelector('[data-a="sheet-save"]');
+  if (t && isN) t.addEventListener('input', () => { sv0.disabled = !t.value.trim(); });
+  setTimeout(() => { if (t) t.focus(); }, 60);
 }
 function saveSheet() {
   const s = sheetState; if (!s) return;
@@ -351,7 +398,7 @@ function openBookSheet(d) {
   }
   const n = entriesFor(b.folder ? b.id : b.id, b.folder).length;
   opts += `<button class="opt ic${rise(3)}" data-a="bs-tag">${I.tagS}<span>${tt.id !== b.id ? 'تصنيف السلسلة' : 'تصنيف'}</span><em>${tgs.map(t => `<i style="background:${data.tags[t].color}"></i>${esc(data.tags[t].name)}`).join('، ') || ''}</em></button>`;
-  opts += `<button class="opt ic${rise(4)}" data-a="bs-export" ${n ? '' : 'disabled'}>${I.doc}<span>تصدير الملاحظات</span><em>${n ? n + (n === 1 ? ' عنصر' : ' عناصر') : 'ما فيه ملاحظات'}</em></button>`;
+  opts += `<button class="opt ic${rise(4)}" data-a="bs-export" ${n ? '' : 'disabled'}>${I.doc}<span>تصدير الملاحظات</span><em>${n ? plr(n, 'item') : 'ما فيه ملاحظات'}</em></button>`;
   const sub = b.folder ? 'سلسلة · ' + ST[st] : [ (b.parent && b.parent !== rootKey()) ? (known.get(b.parent) || {}).name || '' : '', b.dur || (p && p.dur) ? fmtLong((p && p.dur) || b.dur) : '', ST[st]].filter(Boolean).join(' · ');
   openSheet(`<div class="grab" aria-hidden="true"></div>
     <div class="bhead">${cover(b.name, b.thumb || (b.folder ? folderCover(b) : ''), '', false, b)}<div class="tx"><b>${esc(base(b.name))}</b><span>${esc(sub)}</span></div><button class="ib g" data-a="sheet-close" aria-label="إغلاق" style="width:40px;height:40px">${I.x}</button></div>
@@ -478,7 +525,7 @@ const A = {
   up(d) { const f = known.get(d.id), rid = cfg.demo ? 'root' : cfg.rootId; location.hash = f && f.parent && f.parent !== rid ? '#/f/' + encodeURIComponent(f.parent) : '#/'; },
   pp() { toggle(); }, rw() { skip(-cfg.skip); }, fw() { skip(cfg.skip); }, prev, next,
   speed: setSpeed, sleep: openSleepSheet, queue: openQueueSheet,
-  'sleep-set'(d) { const v = d.v === 'end' ? 'end' : +d.v; sleep = v ? { mode: v, at: v === 'end' ? 0 : Date.now() + v * 60000 } : { mode: 0, at: 0 }; closeSheet(); renderChips(); if (v) toast(v === 'end' ? 'بيتوقف الصوت في نهاية الجزء' : `بيتوقف الصوت بعد ${arNum(v)} دقيقة`); },
+  'sleep-set'(d) { const v = d.v === 'end' ? 'end' : +d.v; sleep = v ? { mode: v, at: v === 'end' ? 0 : Date.now() + v * 60000 } : { mode: 0, at: 0 }; closeSheet(); renderChips(); if (v) toast(v === 'end' ? 'بيتوقف الصوت في نهاية الجزء' : `بيتوقف الصوت بعد ${plr(v, 'min')}`); },
   'q-play'(d) { const t = queue[+d.i]; closeSheet(); if (t && t.id !== cur.id) playItem(t, queue, undefined, true, cur.parentName); },
   mark: addMark, note() { openEntrySheet('notes'); },
   tab(d) { tab = d.v; renderPanel(); },
@@ -488,6 +535,12 @@ const A = {
   'open-player': openPlayer, 'close-player': closePlayer,
   export: exportAll,
   book(d) { openBookSheet(d); },
+  rp(d) {
+    if (cur && cur.id === d.id) { if (audio.paused) play(); else if (phone()) openPlayer(); else pause(); return; }
+    if (d.ctx) { sheetState = { book: bookInfo(d.id, d.folder === '1'), ctx: d.ctx }; bookPlay(false); return; }
+    playCtx = null; LS.set('ctx', null); openTrack(d.id, d.parent);
+  },
+  skipto() { main.focus(); },
   'play-at'(d) { playCtx = null; LS.set('ctx', null); if (cur && cur.id === d.id) { toggle(); return; } openTrack(d.id, d.parent); },
   'bs-resume'() { bookPlay(false); }, 'bs-start'() { bookPlay(true); },
   'bs-toggle'() { closeSheet(); toggle(); },
@@ -522,7 +575,13 @@ document.addEventListener('click', e => {
   e.preventDefault(); fn(el.dataset, el);
 });
 document.addEventListener('keydown', e => {
-  if (sheet.classList.contains('open')) { if (e.key === 'Escape') closeSheet(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveSheet(); return; }
+  if (sheet.classList.contains('open')) {
+    if (e.key === 'Tab') {
+      const f = [...sheet.querySelectorAll('button:not([disabled]),a[href],input,textarea')].filter(x => x.offsetParent);
+      if (f.length) { const i = f.indexOf(document.activeElement), n = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i === f.length - 1 || i < 0 ? 0 : i + 1); f[n].focus(); e.preventDefault(); }
+      return;
+    }
+    if (e.key === 'Escape') tryCloseSheet(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveSheet(); return; }
   if (e.target.closest('input,textarea') || e.metaKey || e.ctrlKey || e.altKey || !loggedIn()) return;
   if (e.key === 'Escape') { closePlayer(); return; }
   if (e.code === 'Space') { if (e.target.closest('button,a,[role=slider]')) return; e.preventDefault(); toggle(); }
@@ -538,8 +597,13 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { saveProgress(); persist(); });
 const totop = $('#totop'); totop.innerHTML = I.up;
-main.addEventListener('scroll', () => { totop.classList.toggle('show', main.scrollTop > 700); const fb = main.querySelector('.fbar'); if (fb) fb.classList.toggle('stuck', main.scrollTop > fb.offsetTop + 4); }, { passive: true });
-window.addEventListener('hashchange', () => { closePlayer(); if (sheet.classList.contains('open')) { sheetState = null; closeSheet(); } render(); });
+totop.tabIndex = -1;
+main.addEventListener('scroll', () => { const sh = main.scrollTop > 700; if (sh !== totop.classList.contains('show')) { totop.classList.toggle('show', sh); totop.tabIndex = sh ? 0 : -1; } const fb = main.querySelector('.fbar'); if (fb) fb.classList.toggle('stuck', main.scrollTop > fb.offsetTop + 4); }, { passive: true });
+window.addEventListener('hashchange', () => {
+  closePlayer();
+  if (sheet.classList.contains('open')) { if (noteDirty()) { saveSheet(); toast('حُفظت الملاحظة'); } else { sheetState = null; closeSheet(); } }
+  render();
+});
 
 /* ---------- boot ---------- */
 function applyCfg() { document.body.classList.toggle('lite', !!cfg.lite); }

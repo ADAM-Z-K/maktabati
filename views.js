@@ -62,7 +62,7 @@ const rootKey = () => cfg.demo ? 'root' : cfg.rootId;
 /* ---------- listening status ---------- */
 const prog = id => data.progress[id];
 const isDone = (p, dur) => !!p && (p.dur || dur) > 0 && p.pos >= (p.dur || dur) - 20;
-function trackStatus(id, dur) { const p = prog(id); if (isDone(p, dur)) return 'done'; if (p && p.pos > 5) return 'prog'; return 'new'; }
+function trackStatus(id, dur) { const p = prog(id); if (isDone(p, dur)) return 'done'; if (p && p.pos > 5) return 'prog'; if (typeof cur !== 'undefined' && cur && cur.id === id && audio.currentTime > 0) return 'prog'; return 'new'; }
 function seriesStatus(id) {
   const kids = memKids.get(id) || (cfg.demo ? null : LS.get('c:' + id, null));
   if (kids) {
@@ -92,6 +92,7 @@ function fbar(ph, counts) {
 function countBy(items) { const c = { all: items.length, new: 0, prog: 0, done: 0 }; items.forEach(i => c[statusOf(i)]++); return c; }
 const passes = it => (flt === 'all' || statusOf(it) === flt) && matchQ(it, qv);
 let rerender = null;
+const FBAR_MIN = 7; /* البحث والتصفية تظهر فقط للقوائم الطويلة */
 function bindFbar() {
   const q = $('#q'); if (!q) return;
   const x = main.querySelector('.qx');
@@ -132,8 +133,8 @@ function viewHome() {
   }, 450);
   const draw = () => {
     if (my !== seq || !items) return;
-    if (!$('#q')) { $('#fb').innerHTML = fbar('ابحث عن كتاب أو سلسلة', countBy(items)); bindFbar(); }
-    else main.querySelectorAll('.fchip').forEach(b => { const k = b.dataset.v; b.querySelector('span').textContent = countBy(items)[k] || 0; });
+    if (!$('#q') && items.length > FBAR_MIN) { $('#fb').innerHTML = fbar('ابحث عن كتاب أو سلسلة', countBy(items)); bindFbar(); }
+    else if ($('#q')) main.querySelectorAll('.fchip').forEach(b => { const k = b.dataset.v; b.querySelector('span').textContent = countBy(items)[k] || 0; });
     if (qv.length >= 2 && deepQ !== qv) runDeep(qv);
     paint($('#homeBody'), homeBody(items, qv.length >= 2 && deepQ === qv ? deep : null));
   };
@@ -156,7 +157,7 @@ function homeBody(items, deep) {
         <span class="pbtn" aria-hidden="true">${playing ? I.pause(18) : I.play(18)}</span></button>`;
     }
     const more = rec.slice(1, 8);
-    if (more.length) h += `<section class="sec"><h2>استمعت مؤخراً</h2><div class="tiles">${more.map((r, i) => `<button class="tile sm${rise(i + 1)}" data-a="book" data-id="${esc(r.id)}" data-parent="${esc(r.parent)}"><div class="stack single">${cover(r.parentName || r.name, r.thumb, '', true, { id: r.id, name: r.name })}</div><b>${esc(base(r.name))}</b><small>${esc(r.parentName || 'كتاب')}</small></button>`).join('')}</div></section>`;
+    if (more.length) h += `<section class="sec"><h2>استمعت مؤخراً</h2><div class="tiles">${more.map((r, i) => `<button class="tile sm${rise(i + 1)}" data-a="rp" data-id="${esc(r.id)}" data-parent="${esc(r.parent)}" aria-label="تشغيل ${esc(base(r.name))}"><div class="stack single">${cover(r.parentName || r.name, r.thumb, '', true, { id: r.id, name: r.name })}</div><b>${esc(base(r.name))}</b><small>${esc(r.parentName || 'كتاب')}</small></button>`).join('')}</div></section>`;
   }
   if (folders.length) h += `<section class="sec"><h2>السلاسل <small>${folders.length}</small></h2><div class="tiles">${folders.map((f, i) => tile(f, i)).join('')}</div></section>`;
   if (books.length) h += `<section class="sec"><h2>كتب فردية <small>${books.length}</small></h2><div class="list g">${books.map((b, i) => bookRow(b, i)).join('')}</div></section>`;
@@ -173,16 +174,17 @@ function homeBody(items, deep) {
 }
 function tile(f, i) {
   const st = seriesStatus(f.id);
-  return `<a class="tile${rise(i)}" href="#/f/${encodeURIComponent(f.id)}"><div class="stack">${cover(f.name, folderCover(f), '', true, Object.assign({}, f, { folder: true }))}${st !== 'new' ? `<span class="stb ${st}">${st === 'done' ? I.check : ''}</span>` : ''}</div><b>${esc(f.name)}${tagDots(f.id)}</b><small>${f.count ? arNum(f.count) + ' عناصر' : 'مجلد'}</small></a>`;
+  return `<a class="tile${rise(i)}" href="#/f/${encodeURIComponent(f.id)}"><div class="stack">${cover(f.name, folderCover(f), '', true, Object.assign({}, f, { folder: true }))}${st !== 'new' ? `<span class="stb ${st}">${st === 'done' ? I.check : ''}</span>` : ''}</div><b>${esc(f.name)}${tagDots(f.id)}</b><small>${f.count ? plr(f.count, 'item') : 'مجلد'}</small></a>`;
 }
 function bookRow(b, i = 0) {
   const p = prog(b.id), dur = (p && p.dur) || b.dur, st = trackStatus(b.id, dur), isCur = cur && cur.id === b.id;
-  const end = isCur ? `<span class="live">${bookWave(14)}</span>` : st === 'done' ? `<span class="pill done">مكتمل</span>` : st === 'prog' && dur ? `<span class="pill">${Math.round(p.pos / dur * 100)}٪</span>` : `<span class="pill new">جديد</span>`;
-  return `<button class="row ${isCur ? 'cur' : ''}${rise(i)}" data-a="book" data-id="${esc(b.id)}" data-parent="${esc(b.parent)}">${cover(b.name, b.thumb, '', false, b)}<div class="tx"><b>${esc(base(b.name))}${tagDots(b.id)}</b><span>${dur ? fmtLong(dur) : 'ملف صوتي'}</span>${st === 'prog' && dur ? `<div class="bar thin"><i style="width:${p.pos / dur * 100}%"></i></div>` : ''}</div><span class="end">${end}</span></button>`;
+  const end = isCur ? `<span class="live">${bookWave(14)}</span>` : st === 'done' ? `<span class="pill done">مكتمل</span>` : st === 'prog' && dur && p ? `<span class="pill">${Math.round(p.pos / dur * 100)}٪</span>` : `<span class="pill new">جديد</span>`;
+  return `<div class="row ${isCur ? 'cur' : ''}${rise(i)}"><button class="rmain" data-a="rp" data-id="${esc(b.id)}" data-parent="${esc(b.parent)}">${cover(b.name, b.thumb, '', false, b)}<span class="tx"><b>${esc(base(b.name))}${tagDots(b.id)}</b><span>${dur ? fmtLong(dur) : 'ملف صوتي'}</span>${st === 'prog' && dur && p ? `<span class="bar thin"><i style="width:${p.pos / dur * 100}%"></i></span>` : ''}</span><span class="end">${end}</span></button>${moreBtn(b.id, b.parent, b.name)}</div>`;
 }
+const moreBtn = (id, parent, name, folder) => `<button class="more" data-a="book" data-id="${esc(id)}" data-parent="${esc(parent || '')}"${folder ? ' data-folder="1"' : ''} aria-label="خيارات «${esc(base(name))}»">${I.more}</button>`;
 function seriesRow(f, i = 0) {
   const st = seriesStatus(f.id);
-  return `<button class="row${rise(i)}" data-a="book" data-id="${esc(f.id)}" data-folder="1">${cover(f.name, folderCover(f), '', false, Object.assign({}, f, { folder: true }))}<div class="tx"><b>${esc(f.name)}${tagDots(f.id)}</b><span>سلسلة${f.count ? ' · ' + f.count + ' عناصر' : ''}</span></div><span class="end"><span class="pill ${st === 'done' ? 'done' : st === 'new' ? 'new' : ''}">${ST[st]}</span></span></button>`;
+  return `<div class="row${rise(i)}"><a class="rmain" href="#/f/${encodeURIComponent(f.id)}">${cover(f.name, folderCover(f), '', false, Object.assign({}, f, { folder: true }))}<span class="tx"><b>${esc(f.name)}${tagDots(f.id)}</b><span>سلسلة${f.count ? ' · ' + plr(f.count, 'part') : ''}</span></span><span class="end"><span class="pill ${st === 'done' ? 'done' : st === 'new' ? 'new' : ''}">${ST[st]}</span></span></a>${moreBtn(f.id, '', f.name, true)}</div>`;
 }
 
 /* داخل سلسلة */
@@ -202,7 +204,7 @@ function drawFolder(f, kids) {
   if (!body.querySelector('.fhead')) { paint(body, folderHead(f, kids) + `<div id="fb"></div><div id="fList" class="wrap"></div>`); }
   else { const h = body.querySelector('#fHeadBox'); if (h) { h.outerHTML = folderHead(f, kids); ART.scan(body); } }
   const tracks = kids.filter(k => k.audio);
-  if (tracks.length > 1 && !$('#q')) { $('#fb').innerHTML = fbar('ابحث داخل السلسلة', countBy(tracks)); bindFbar(); }
+  if (tracks.length > FBAR_MIN && !$('#q')) { $('#fb').innerHTML = fbar('ابحث داخل السلسلة', countBy(tracks)); bindFbar(); }
   else if ($('#q')) { const c = countBy(tracks); main.querySelectorAll('.fchip').forEach(b => { b.querySelector('span').textContent = c[b.dataset.v] || 0; }); }
   paint($('#fList'), folderList(f, kids));
 }
@@ -215,11 +217,11 @@ function folderHead(f, kids) {
   const nNotes = entriesFor(f.id, true).length;
   return `<div id="fHeadBox" class="wrap"><div class="fhead"><div class="stack">${cover(f.name, folderCover(f), '', true, Object.assign({}, f, { folder: true }))}</div><div style="display:flex;flex-direction:column;gap:4px;min-width:0;padding-bottom:4px">
       <span class="sub">${subs.length && !tracks.length ? 'مجلد' : 'سلسلة'}</span><h1>${esc(f.name)}</h1>
-      <span class="sub">${[tracks.length ? arNum(tracks.length) + ' ملفات' : '', subs.length ? arNum(subs.length) + ' مجلدات' : '', total ? fmtLong(total) : ''].filter(Boolean).join(' · ')}</span>
+      <span class="sub">${[tracks.length ? plr(tracks.length, 'part') : '', subs.length ? plr(subs.length, 'folder') : '', total ? fmtLong(total) : ''].filter(Boolean).join(' · ')}</span>
       ${tagsOf(f.id).length ? `<span class="tagline">${tagsOf(f.id).map(t => `<a class="tchipS" href="#/t/${encodeURIComponent(t)}" style="--c:${data.tags[t].color}">${esc(data.tags[t].name)}</a>`).join('')}</span>` : ''}</div></div>
-    ${tracks.length ? `<div class="acts">${target ? `<button class="btn w" data-a="play-at" data-id="${esc(target.id)}" data-parent="${esc(f.id)}">${I.play(16)}<span class="ell">${esc(label)}</span></button>` : ''}
-      <button class="btn g" data-a="tag-sheet" data-id="${esc(f.id)}" data-folder="1">${I.tagS} تصنيف</button>
-      ${nNotes ? `<button class="btn g" data-a="export-book" data-id="${esc(f.id)}" data-folder="1">${I.doc} تصدير الملاحظات</button>` : ''}</div>` : ''}</div>`;
+    ${tracks.length ? `<div class="acts lead">${target ? `<button class="btn w" data-a="play-at" data-id="${esc(target.id)}" data-parent="${esc(f.id)}">${I.play(16)}<span class="ell">${esc(label)}</span></button>` : ''}
+      <span class="acts2"><button class="btn g" data-a="tag-sheet" data-id="${esc(f.id)}" data-folder="1">${I.tagS} تصنيف</button>
+      ${nNotes ? `<button class="btn g" data-a="export-book" data-id="${esc(f.id)}" data-folder="1">${I.doc} تصدير الملاحظات</button>` : ''}</span></div>` : ''}</div>`;
 }
 function seriesTarget(tracks) {
   const started = tracks.filter(t => trackStatus(t.id, t.dur) === 'prog').sort((a, b) => prog(b.id).u - prog(a.id).u)[0];
@@ -236,10 +238,10 @@ function folderList(f, kids) {
   return h;
 }
 function trackRow(t, idx, parent, i = 0) {
-  const p = prog(t.id), dur = (p && p.dur) || t.dur, st = trackStatus(t.id, dur), isCur = cur && cur.id === t.id;
-  const badge = isCur ? `<span class="badge go ${audio.paused ? 'paused' : ''}">${eq}</span>` : st === 'done' ? `<span class="badge done">${I.check}</span>` : st === 'prog' ? `<span class="badge go">${I.play(13)}</span>` : `<span class="badge">${arNum(idx + 1)}</span>`;
-  const sub = [dur ? fmtLong(dur) : '', st === 'prog' && dur ? 'بقي <span class="mono">' + fmt(dur - p.pos) + '</span>' : '', st === 'done' ? 'مكتمل' : ''].filter(Boolean).join(' · ');
-  return `<button class="row ${isCur ? 'cur' : ''}${rise(i)}" data-a="book" data-id="${esc(t.id)}" data-parent="${esc(parent)}">${badge}${cover(t.name, '', 'sm', false, t)}<div class="tx"><b>${esc(base(t.name))}</b><span>${sub || 'ملف صوتي'}</span>${st === 'prog' && dur ? `<div class="bar thin"><i style="width:${p.pos / dur * 100}%"></i></div>` : ''}</div></button>`;
+  const p = prog(t.id), dur = (p && p.dur) || t.dur, st = trackStatus(t.id, dur), isCur = cur && cur.id === t.id, on = isCur && !audio.paused;
+  const badge = on ? `<span class="badge go">${eq}</span>` : isCur ? `<span class="badge go">${I.play(13)}</span>` : st === 'done' ? `<span class="badge done">${I.check}</span>` : st === 'prog' ? `<span class="badge prog">${I.play(12)}</span>` : `<span class="badge">${arNum(idx + 1)}</span>`;
+  const sub = [dur ? fmtLong(dur) : '', st === 'prog' && dur && p ? 'بقي <span class="mono">' + fmt(dur - p.pos) + '</span>' : '', st === 'done' ? 'مكتمل' : ''].filter(Boolean).join(' · ');
+  return `<div class="row ${isCur ? 'cur' : ''}${rise(i)}"><button class="rmain" data-a="rp" data-id="${esc(t.id)}" data-parent="${esc(parent)}" aria-label="${on ? 'إيقاف' : 'تشغيل'} ${esc(base(t.name))}">${badge}${cover(t.name, '', 'sm', false, t)}<span class="tx"><b>${esc(base(t.name))}</b><span>${sub || 'ملف صوتي'}</span>${st === 'prog' && dur && p ? `<span class="bar thin"><i style="width:${p.pos / dur * 100}%"></i></span>` : ''}</span></button>${moreBtn(t.id, parent, t.name)}</div>`;
 }
 
 /* التصنيفات */
@@ -247,12 +249,12 @@ function viewTags() {
   const tags = tagList();
   rerender = null;
   main.innerHTML = `<div class="wrap view">
-    <div class="hdr"><div><h1 class="t">التصنيفات</h1><div class="sub">${tags.length ? tags.length + ' تصنيف' : ''}</div></div><button class="btn sm g" data-a="tag-new">${I.plus} تصنيف جديد</button></div>
+    <div class="hdr"><div><h1 class="t">التصنيفات</h1><div class="sub">${tags.length ? plr(tags.length, 'tag') : ''}</div></div><button class="btn sm g" data-a="tag-new">${I.plus} تصنيف جديد</button></div>
     ${tags.length ? `<div class="tgrid">${tags.map((t, i) => {
       const its = tagItems(t.id);
       return `<a class="tcard g${rise(i)}" href="#/t/${encodeURIComponent(t.id)}" style="--c:${t.color}">
         <div class="tcovers">${its.slice(0, 3).map(x => cover(x.name, x.thumb, '', false, { id: x.id, name: x.name, folder: x.kind === 'series' })).join('') || `<div class="cover tempty">${I.tag}</div>`}</div>
-        <div class="tmeta"><b><i class="dot"></i>${esc(t.name)}</b><span>${its.length ? its.length + ' كتاب' : 'فاضي'}</span></div></a>`;
+        <div class="tmeta"><b><i class="dot"></i>${esc(t.name)}</b><span>${its.length ? plr(its.length, 'book') : 'فاضي'}</span></div></a>`;
     }).join('')}</div>`
       : `<div class="card g emptycard"><div class="float">${bookWave(44)}</div><p>أنشئ تصنيفات مثل «روايات» أو «تاريخ» أو «أسمعها بالسيارة»، وبعدها صنّف كتبك من المكتبة بالضغط على أي كتاب.</p><button class="btn w" data-a="tag-new">${I.plus} أول تصنيف</button></div>`}
   </div>`;
@@ -269,11 +271,11 @@ function viewTag(id) {
   const draw = () => {
     if (my !== seq) return;
     const all = tagItems(id).map(x => Object.assign({ folder: x.kind === 'series', audio: x.kind !== 'series' }, known.get(x.id) || {}, { id: x.id, name: x.name, parent: x.parent, thumb: x.thumb || '' , dur: x.dur || 0 }));
-    $('#tCount').textContent = all.length ? all.length + ' كتاب' : 'ما فيه كتب بعد';
+    $('#tCount').textContent = all.length ? plr(all.length, 'book') : 'ما فيه كتب بعد';
     $('#tActs').innerHTML = all.length ? `<button class="btn w" data-a="tag-play" data-id="${esc(id)}">${I.play(16)} تشغيل الكل</button><button class="btn g" data-a="tag-edit" data-id="${esc(id)}">${I.edit} تعديل</button>` : `<button class="btn g" data-a="tag-edit" data-id="${esc(id)}">${I.edit} تعديل</button>`;
-    if (all.length > 1 && !$('#q')) { $('#fb').innerHTML = fbar('ابحث في التصنيف', countBy(all)); bindFbar(); }
+    if (all.length > FBAR_MIN && !$('#q')) { $('#fb').innerHTML = fbar('ابحث في التصنيف', countBy(all)); bindFbar(); }
     const list = all.filter(passes);
-    paint($('#tList'), list.length ? `<div class="list g">${list.map((x, i) => (x.folder ? seriesRow(x, i) : bookRow(x, i)).replace('data-a="book"', `data-a="book" data-ctx="${esc(id)}"`)).join('')}</div>`
+    paint($('#tList'), list.length ? `<div class="list g">${list.map((x, i) => (x.folder ? seriesRow(x, i) : bookRow(x, i)).replace(/ data-id="/g, ` data-ctx="${esc(id)}" data-id="`)).join('')}</div>`
       : all.length ? `<div class="empty">ما فيه نتائج.</div>` : `<div class="card g"><p>افتح المكتبة واضغط على أي كتاب، ثم اختر «تصنيف» وحدد «${esc(t.name)}».</p><a class="btn sm g" href="#/">المكتبة</a></div>`);
   };
   rerender = draw; draw();
@@ -285,7 +287,7 @@ function viewList(kind) {
   rerender = null;
   const all = Object.values(data[kind]).filter(x => !x.del).sort((a, b) => (b.c || b.u) - (a.c || a.u));
   main.innerHTML = `<div class="wrap view">
-    <div class="hdr"><div><h1 class="t">${isN ? 'الملاحظات' : 'العلامات'}</h1><div class="sub">${all.length ? arNum(all.length) + (isN ? ' ملاحظة' : ' علامة') : ''}</div></div>
+    <div class="hdr"><div><h1 class="t">${isN ? 'الملاحظات' : 'العلامات'}</h1><div class="sub">${all.length ? plr(all.length, isN ? 'note' : 'mark') : ''}</div></div>
     ${all.length ? `<button class="btn sm g" data-a="export">${I.dl} تصدير الكل</button>` : ''}</div>
     ${all.length ? `<div class="list g">${all.map((x, i) => itemHTML(kind, x, true, i)).join('')}</div>`
       : `<div class="card g emptycard"><div class="float">${bookWave(44)}</div><p>${isN ? 'أثناء الاستماع اضغط «ملاحظة» أو حرف N في الكيبورد، وتنحفظ الملاحظة على التوقيت نفسه.' : 'أثناء الاستماع اضغط زر العلامة أو حرف B في الكيبورد، وتقدر ترجع لنفس اللحظة بضغطة.'}</p></div>`}
@@ -323,7 +325,7 @@ function viewSettings() {
       <div class="seg">${[10, 15, 30, 60].map(s => `<button class="${cfg.skip === s ? 'on' : ''}" data-a="skip-opt" data-v="${s}">${arNum(s)} ث</button>`).join('')}</div>
       ${sw('t-pause', cfg.pauseOnNote, 'إيقاف الصوت أثناء كتابة الملاحظة')}
       ${sw('t-lite', cfg.lite, 'تقليل الشفافية والحركة (أخف على الأجهزة القديمة)')}</div>
-    <div class="card g"><h2>اختصارات الكيبورد</h2><p>المسافة: تشغيل/إيقاف · الأسهم: تقديم ورجوع · B: علامة · N: ملاحظة · /: بحث</p></div>
+    <div class="card g kbd-card"><h2>اختصارات الكيبورد</h2><p>المسافة: تشغيل/إيقاف · الأسهم: تقديم ورجوع · B: علامة · N: ملاحظة · /: بحث</p></div>
   </div>`;
   main.querySelectorAll('.tname').forEach(inp => {
     const save = () => { const t = data.tags[inp.dataset.id], v = inp.value.trim(); if (t && v && v !== t.name) { t.name = v; t.u = Date.now(); scheduleSync(3000); toast('تم تغيير الاسم'); } else if (t) inp.value = t.name; };

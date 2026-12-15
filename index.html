@@ -22,6 +22,7 @@
 <body>
 <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="bgart" aria-hidden="true"><i></i><i></i></div>
+<button class="skip" data-a="skipto">تخطَّ إلى المحتوى</button>
 <div id="shell">
   <nav id="nav" class="g" aria-label="التنقّل">
     <div class="brand">مكتبتي</div>
@@ -31,11 +32,11 @@
     <a href="#/notes" data-r="notes"></a>
     <a href="#/settings" data-r="settings"></a>
   </nav>
-  <main id="main"></main>
+  <main id="main" tabindex="-1"></main>
   <aside id="player" aria-label="المشغّل"><div class="pl" id="pl"></div></aside>
 </div>
 <div id="mini" class="g"></div>
-<div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="نافذة"></div>
 <div id="toast" class="g" role="status" aria-live="polite"></div>
 <button id="totop" class="g" data-a="totop" aria-label="للأعلى"></button>
 

@@ -112,24 +112,38 @@ const ART = (() => {
     return (await id3Art(url).catch(() => null)) || null;
   }
 
-  function demoArt(it) {
-    if (hash(it.name) % 5 === 0) return Promise.resolve(null);
-    const c = document.createElement('canvas'); c.width = c.height = 360;
-    const x = c.getContext('2d'), h = hash(it.name) % 360;
-    const g = x.createLinearGradient(0, 0, 360, 360);
-    g.addColorStop(0, `hsl(${h} 70% 62%)`); g.addColorStop(1, `hsl(${(h + 40) % 360} 65% 26%)`);
-    x.fillStyle = g; x.fillRect(0, 0, 360, 360);
-    x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.arc(280, 90, 120, 0, 7); x.fill();
-    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 250, 360, 110);
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = 'bold 34px "IBM Plex Sans Arabic", sans-serif';
-    x.fillText(base(it.name).replace(/^\d+\s*-\s*/, ''), 180, 318);
-    return new Promise(r => c.toBlob(b => r(b), 'image/jpeg', .85));
+  /* أغلفة الوضع التجريبي: نفس لغة الأغلفة الاحتياطية (تدرّج عميق، ختم أصفر، عنوان عربي كبير) */
+  async function demoArt(it) {
+    if (!it.folder && hash(it.name) % 5 === 0) return null;
+    try { await document.fonts.load('700 40px "IBM Plex Sans Arabic"'); } catch {}
+    const S = 360, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), h = hue(it.folder ? it.name : (it.parentName || it.name));
+    const g = x.createLinearGradient(S, 0, 0, S);
+    g.addColorStop(0, `hsl(${h} 58% 46%)`); g.addColorStop(1, `hsl(${(h + 30) % 360} 55% 17%)`);
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    const lt = x.createRadialGradient(S, 0, 0, S, 0, S * .9); lt.addColorStop(0, 'rgba(255,255,255,.22)'); lt.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = lt; x.fillRect(0, 0, S, S);
+    const sh = x.createLinearGradient(0, S * .4, 0, S); sh.addColorStop(0, 'rgba(6,8,18,0)'); sh.addColorStop(1, 'rgba(6,8,18,.6)');
+    x.fillStyle = sh; x.fillRect(0, 0, S, S);
+    // ختم المكتبة
+    x.save(); x.translate(S - 38 - 46, 38); x.scale(46 / 155, 46 / 155); x.fillStyle = '#F8DB00'; x.fill(new Path2D(LOGO_FRAME), 'evenodd'); x.restore();
+    // العنوان: حتى 3 أسطر، محاذاة يمين، من الأسفل
+    const t = base(it.name).replace(/^\d+\s*-\s*/, '');
+    x.fillStyle = '#fff'; x.textAlign = 'right'; x.direction = 'rtl'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 6;
+    let fs = t.length > 18 ? 34 : 44; x.font = `700 ${fs}px "IBM Plex Sans Arabic", sans-serif`;
+    const words = t.split(/\s+/), lines = []; let ln = '';
+    for (const w of words) { const tr = ln ? ln + ' ' + w : w; if (x.measureText(tr).width > S - 76 && ln) { lines.push(ln); ln = w; } else ln = tr; }
+    if (ln) lines.push(ln);
+    const L = lines.slice(0, 3), lh = fs * 1.3;
+    L.forEach((l, i) => x.fillText(l, S - 38, S - 40 - (L.length - 1 - i) * lh));
+    return new Promise(r => c.toBlob(b => r(b), 'image/jpeg', .88));
   }
 
   async function load(it) {
     const key = (it.folder ? 'f:' : '') + it.id;
     if (it.thumbL || it.thumb) return it.thumbL || it.thumb;
     if (it.folder) {
+      if (cfg.demo) { const b = await demoArt(it); return b ? URL.createObjectURL(b) : ''; }
       const kids = await childrenQuick(it.id);
       const img = kids.find(k => k.img && /^(cover|folder|front)/i.test(k.name)) || kids.find(k => k.img);
       if (img && (img.thumbL || img.thumb)) return img.thumbL || img.thumb;

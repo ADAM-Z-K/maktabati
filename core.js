@@ -17,10 +17,29 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pad = n => String(n).padStart(2, '0');
 const arNum = n => String(Number(n));
 const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
-const fmtLong = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}:${pad(m)} ساعة` : `${Math.max(1, m)} دقيقة`; };
+/* الجمع العربي: صيغة لكل فئة (مفرد، مثنى، 3-10، 11-99، 100+) */
+const AR_PL = (() => { try { return new Intl.PluralRules('ar'); } catch { return null; } })();
+const PL = {
+  min: { zero: '# دقيقة', one: 'دقيقة', two: 'دقيقتان', few: '# دقائق', many: '# دقيقة', other: '# دقيقة' },
+  hour: { zero: '# ساعة', one: 'ساعة', two: 'ساعتان', few: '# ساعات', many: '# ساعة', other: '# ساعة' },
+  book: { zero: 'ما فيه كتب', one: 'كتاب واحد', two: 'كتابان', few: '# كتب', many: '# كتاباً', other: '# كتاب' },
+  tag: { zero: 'ما فيه تصنيفات', one: 'تصنيف واحد', two: 'تصنيفان', few: '# تصنيفات', many: '# تصنيفاً', other: '# تصنيف' },
+  file: { zero: '# ملفات', one: 'ملف واحد', two: 'ملفان', few: '# ملفات', many: '# ملفاً', other: '# ملف' },
+  folder: { zero: '# مجلدات', one: 'مجلد واحد', two: 'مجلدان', few: '# مجلدات', many: '# مجلداً', other: '# مجلد' },
+  item: { zero: '# عناصر', one: 'عنصر واحد', two: 'عنصران', few: '# عناصر', many: '# عنصراً', other: '# عنصر' },
+  part: { zero: '# أجزاء', one: 'جزء واحد', two: 'جزءان', few: '# أجزاء', many: '# جزءاً', other: '# جزء' },
+  note: { zero: '# ملاحظات', one: 'ملاحظة واحدة', two: 'ملاحظتان', few: '# ملاحظات', many: '# ملاحظةً', other: '# ملاحظة' },
+  mark: { zero: '# علامات', one: 'علامة واحدة', two: 'علامتان', few: '# علامات', many: '# علامةً', other: '# علامة' }
+};
+const plr = (n, k) => { n = Math.round(Number(n) || 0); const f = PL[k], c = AR_PL ? AR_PL.select(n) : (n === 1 ? 'one' : n === 2 ? 'two' : 'other'); return (f[c] || f.other).replace('#', String(n)); };
+const fmtLong = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); if (!h) return plr(Math.max(1, m), 'min'); return m ? `${plr(h, 'hour')} و${plr(m, 'min')}` : plr(h, 'hour'); };
 const base = n => String(n || '').replace(/\.[^.\/]+$/, '');
 const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
-const grad = n => { const h = hash(n) % 360; return `linear-gradient(150deg, hsl(${h} 85% 68%), hsl(${(h + 25) % 360} 72% 36%) 75%)`; };
+/* لون الغلاف من الاسم: خلط جيد يوزّع الأسماء العربية المتقاربة على ألوان مختلفة */
+const HUES = [4, 22, 38, 142, 158, 216, 228, 328, 345, 12]; /* درجات مختارة تعطي تدرّجات غنية بلا ألوان باهتة */
+const hue = n => { let h = 2166136261; for (const c of String(n)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return HUES[(h >>> 0) % HUES.length]; };
+
+const grad = n => { const h = hue(n); return `linear-gradient(155deg, hsl(${h} 62% 44%), hsl(${(h + 28) % 360} 58% 22%) 78%)`; };
 const nat = (a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true, sensitivity: 'base' });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -75,6 +94,8 @@ const I = {
   up: sv('<path d="M6 15l6-6 6 6"/>', { w: 2.2 }),
   restart: sv('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>', { s: 18 }),
   open: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', { s: 18 }),
+  more: sv('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', { f: 'currentColor', s: 20 }),
+  markChip: sv('<path d="M7 4h10v16l-5-4-5 4z"/>', { s: 15 }),
   doc: sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>', { s: 18 })
 };
 const eq = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>';
