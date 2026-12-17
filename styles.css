@@ -416,7 +416,9 @@ body,.g,#nav,#mini,#player,.sheet,#toast{transition:background-color .7s ease,bo
 .dk{position:absolute;top:0;left:0;width:var(--cw);height:var(--ch);will-change:transform;cursor:grab;touch-action:pan-y;-webkit-touch-callout:none;--fs:56%;color:#fff;text-align:right;transition:opacity .35s ease}
 .dk.pre{opacity:0}
 .dk .dkin{position:absolute;inset:0;border-radius:16px;transition:transform .45s cubic-bezier(.2,.9,.3,1.2)}
-.dk:focus-visible{outline:none}.dk:focus-visible .dkin{outline:2px solid var(--accent);outline-offset:5px}
+.dkmain{position:absolute;inset:0;display:block;border-radius:16px;cursor:inherit}
+.dkmain:focus-visible{outline:none}.dkmain:focus-visible .dkin{outline:2px solid var(--accent);outline-offset:5px}
+.desk.fixed .dk{cursor:pointer}
 .dk b{display:block;font-size:14px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dk small{display:block;font-size:12px;opacity:.86;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dk .ttl{display:flex;align-items:center;gap:6px;min-width:0}
@@ -444,12 +446,12 @@ body,.g,#nav,#mini,#player,.sheet,#toast{transition:background-color .7s ease,bo
 /* الملف: ورقة زجاجية بزاوية مطوية؛ الغلاف بداخلها إن وُجد، وإلا اسم الكتاب مكتوب عليها */
 .fi{--fs:34%}
 .fi.has-art{--fs:56%}
-.fi .doc{position:absolute;top:2px;bottom:40px;left:50%;width:calc((var(--ch) - 42px) * .8);margin-left:calc((var(--ch) - 42px) * -.4);border-radius:12px;background:linear-gradient(165deg,hsl(var(--fh) var(--fs) 66% / .36),hsl(var(--fh) var(--fs) 24% / .55));-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 10px 18px -12px rgba(255,255,255,.5),0 14px 24px -10px rgba(var(--shd),.55);clip-path:polygon(18px 0,100% 0,100% 100%,0 100%,0 18px);transition:transform .45s cubic-bezier(.2,.9,.3,1.25)}
+.fi .doc{position:absolute;top:2px;bottom:40px;left:50%;width:calc((var(--ch) - 42px) * .86);margin-left:calc((var(--ch) - 42px) * -.43);border-radius:12px;background:linear-gradient(165deg,hsl(var(--fh) var(--fs) 66% / .36),hsl(var(--fh) var(--fs) 24% / .55));-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 10px 18px -12px rgba(255,255,255,.5),0 14px 24px -10px rgba(var(--shd),.55);clip-path:polygon(18px 0,100% 0,100% 100%,0 100%,0 18px);transition:transform .45s cubic-bezier(.2,.9,.3,1.25)}
 .fi .doc::before{content:'';position:absolute;top:0;left:0;width:18px;height:18px;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.5) 50%);border-radius:0 0 5px 0}
 .fi .art{position:absolute;top:14%;left:12%;right:12%;aspect-ratio:1;border-radius:7px;display:none;box-shadow:0 4px 10px -2px rgba(0,0,0,.35);transition:transform .45s cubic-bezier(.2,.9,.3,1.25)}
 .fi.has-art .art{display:block}
-.fi .dname{position:absolute;inset:24px 9px 16px;display:flex;align-items:center;justify-content:center;text-align:center}
-.fi .dname b{white-space:normal;font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;text-wrap:balance;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.fi .dname{position:absolute;inset:22px 7px 14px;display:flex;align-items:center;justify-content:center;text-align:center}
+.fi .dname b{white-space:normal;font-size:clamp(11.5px,calc(var(--ch) * .1),13.5px);line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;text-wrap:balance;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .fi.has-art .dname{display:none}
 .fi .meta{position:absolute;left:0;right:0;bottom:0;height:38px;padding-top:4px;text-align:center;color:rgb(var(--ink));display:flex;flex-direction:column;justify-content:flex-start}
 .fi .ttl{justify-content:center}
@@ -462,10 +464,10 @@ body,.g,#nav,#mini,#player,.sheet,#toast{transition:background-color .7s ease,bo
 .fi.cur .doc{box-shadow:inset 0 10px 18px -12px rgba(255,255,255,.5),0 0 0 2px var(--accent),0 14px 30px -8px hsl(var(--fh) 80% 50% / .55)}
 /* الاقتراب أو اللمس: المجلد ينفتح وتطلع أوراقه، والملف يرتفع */
 @media (hover:hover){.desk:not(.dragging) .dk:hover .papers i:nth-child(1){transform:translateY(-20%) rotate(-9deg)}.desk:not(.dragging) .dk:hover .papers i:nth-child(2){transform:translateY(-25%) rotate(8deg)}.desk:not(.dragging) .dk:hover .papers i.art{transform:translateY(-34%) rotate(-1.5deg) scale(1.03)}.desk:not(.dragging) .dk:hover .front{transform:translateY(6%) scaleY(.94)}.desk:not(.dragging) .fi:hover .doc{transform:translateY(-6px) rotate(-3deg) scale(1.04)}.desk:not(.dragging) .fi:hover .art{transform:scale(1.05)}}
-.dk.peek .papers i:nth-child(1),.dk:focus-visible .papers i:nth-child(1){transform:translateY(-20%) rotate(-9deg)}
-.dk.peek .papers i:nth-child(2),.dk:focus-visible .papers i:nth-child(2){transform:translateY(-25%) rotate(8deg)}
-.dk.peek .papers i.art,.dk:focus-visible .papers i.art{transform:translateY(-34%) rotate(-1.5deg) scale(1.03)}
-.dk.peek .front,.dk:focus-visible .front{transform:translateY(6%) scaleY(.94)}
+.dk.peek .papers i:nth-child(1),.dk:focus-within .papers i:nth-child(1){transform:translateY(-20%) rotate(-9deg)}
+.dk.peek .papers i:nth-child(2),.dk:focus-within .papers i:nth-child(2){transform:translateY(-25%) rotate(8deg)}
+.dk.peek .papers i.art,.dk:focus-within .papers i.art{transform:translateY(-34%) rotate(-1.5deg) scale(1.03)}
+.dk.peek .front,.dk:focus-within .front{transform:translateY(6%) scaleY(.94)}
 .fi.peek .doc,.fi:focus-visible .doc{transform:translateY(-6px) rotate(-3deg) scale(1.04)}
 .dk.lift{z-index:5;cursor:grabbing}
 .dk.lift .dkin{transform:scale(1.07)}
@@ -482,6 +484,28 @@ body,.g,#nav,#mini,#player,.sheet,#toast{transition:background-color .7s ease,bo
 .lite .dk .front,.lite .dk .doc{-webkit-backdrop-filter:none;backdrop-filter:none}
 .shint{margin:-2px 0 0;font-size:12.5px;color:var(--t2);text-wrap:pretty}
 
+
+/* زر العيّنة: سماعة صغيرة، وأثناء التشغيل حلقة تقدّم */
+.smp{position:absolute;z-index:2;width:30px;height:30px;border-radius:15px;display:grid;place-items:center;color:#fff;background:rgba(10,12,24,.4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 4px 10px rgba(0,0,0,.2);opacity:0;transform:scale(.85);transition:opacity .2s,transform .2s,background-color .2s}
+.smp::before{content:'';position:absolute;inset:-7px;border-radius:50%}
+.smp svg{position:relative;z-index:1}
+.dk:hover .smp,.dk:focus-within .smp,.smp.on{opacity:1;transform:none}
+@media (hover:none){.smp{opacity:1;transform:none}}
+.smp:hover{background:rgba(10,12,24,.6)}
+.smp.on{background:conic-gradient(var(--accent) calc(var(--sp,0) * 1turn),rgba(10,12,24,.55) 0)}
+.smp.on::after{content:'';position:absolute;inset:2.5px;border-radius:50%;background:rgba(10,12,24,.72)}
+.fo .smp{left:10px;bottom:10px}
+.fi .smp{top:calc((var(--ch) - 40px) / 2 - 15px);left:calc(50% - (var(--ch) - 42px) * .43 - 38px)}
+.dk.lift .smp,.dragging .smp{opacity:0;pointer-events:none}
+.day .smp{color:rgb(var(--ink));background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 4px 10px rgba(80,58,28,.15)}
+.day .smp.on{color:#fff;background:conic-gradient(var(--accent) calc(var(--sp,0) * 1turn),rgba(34,27,20,.35) 0)}
+.day .smp.on::after{background:rgba(34,27,20,.7)}
+/* أدوات العرض في الترويسة */
+.tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.tools .ib.on{background:rgba(var(--ink),.2)}
+.day .tools .ib.on{background:rgba(var(--ink),.12)}
+@media (max-width:480px){.tools .vsw span{display:none}.tools .vsw button{padding:0 11px}}
+.ck0{width:16px;height:16px;flex:none}
 
 /* ===== v4: موجات الصوت ونبض الغلاف ===== */
 #viz{display:block;width:100%;height:46px;margin:-6px 0 -8px;pointer-events:none}

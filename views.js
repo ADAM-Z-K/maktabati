@@ -23,7 +23,7 @@ function route() {
 let seq = 0, ANIM = true, flt = 'all', qv = '';
 const main = $('#main');
 function render() {
-  seq++; ANIM = true; qv = ''; flt = 'all';
+  seq++; ANIM = true; qv = ''; flt = 'all'; searchOpen = false;
   document.body.classList.toggle('setup', !loggedIn());
   if (!loggedIn()) return viewSetup();
   const r = route();
@@ -98,7 +98,44 @@ function bindFbar() {
   const q = $('#q'); if (!q) return;
   const x = main.querySelector('.qx');
   q.addEventListener('input', debounce(() => { qv = q.value.trim(); x.hidden = !qv; ANIM = false; rerender && rerender(); }, 120));
+  q.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); A['search-open']({ close: '1' }); } });
 }
+
+/* ---------- أدوات العرض: بحث، ترتيب، شبكة/قائمة ---------- */
+const SORTS = { manual: 'ترتيبي', az: 'أبجدي', status: 'حسب الحالة', recent: 'آخر استماع' };
+const SORT_HINT = { manual: 'رتّبها بنفسك بالسحب', az: 'من الألف إلى الياء', status: 'قيد الاستماع، ثم لم أبدأ، ثم المكتمل', recent: 'اللي سمعته مؤخراً أولاً' };
+const ST_RANK = { prog: 0, new: 1, done: 2 };
+const AR_SORT = new Intl.Collator('ar', { numeric: true, sensitivity: 'base' });
+let searchOpen = false;
+function lastHeard(it) {
+  if (it.folder) { let u = 0; for (const r of Object.values(data.recents)) if (!r.del && r.parent === it.id) u = Math.max(u, r.u || 0); return u; }
+  const p = prog(it.id); return (p && p.u) || 0;
+}
+function sortItems(list) {
+  const a = list.slice(), byName = (x, y) => AR_SORT.compare(base(x.name), base(y.name));
+  if (cfg.sort === 'az') a.sort(byName);
+  else if (cfg.sort === 'status') a.sort((x, y) => ST_RANK[statusOf(x)] - ST_RANK[statusOf(y)] || byName(x, y));
+  else if (cfg.sort === 'recent') a.sort((x, y) => lastHeard(y) - lastHeard(x) || byName(x, y));
+  return a;
+}
+function tools() {
+  const sOn = searchOpen || !!qv || flt !== 'all', grid = cfg.homeView !== 'list';
+  return `<div class="tools">
+    <button class="ib g${sOn ? ' on' : ''}" data-a="search-open" aria-label="بحث" aria-expanded="${sOn}" title="بحث ( / )">${I.search}</button>
+    <button class="ib g${cfg.sort !== 'manual' ? ' on' : ''}" data-a="sort-menu" aria-label="الترتيب: ${SORTS[cfg.sort]}" title="الترتيب: ${SORTS[cfg.sort]}">${I.sort}</button>
+    <div class="seg vsw" role="group" aria-label="طريقة العرض"><button data-a="home-view" data-v="shelf" class="${grid ? 'on' : ''}" aria-pressed="${grid}" aria-label="شبكة">${I.grid}<span>شبكة</span></button><button data-a="home-view" data-v="list" class="${grid ? '' : 'on'}" aria-pressed="${!grid}" aria-label="قائمة">${I.listS}<span>قائمة</span></button></div></div>`;
+}
+/* شريط البحث والتصفية يظهر بزر البحث، أو إذا فيه بحث أو تصفية شغّالة */
+function syncFbar(ph, counts) {
+  const fb = $('#fb'); if (!fb) return;
+  const want = searchOpen || !!qv || flt !== 'all';
+  if (want && !$('#q')) { fb.innerHTML = fbar(ph, counts); bindFbar(); }
+  else if (!want && $('#q')) fb.innerHTML = '';
+  else if (want) main.querySelectorAll('.fchip').forEach(b => { b.querySelector('span').textContent = counts[b.dataset.v] || 0; });
+}
+const deskHint = sortable => sortable
+  ? (matchMedia('(pointer:coarse)').matches ? 'المس المجلد ليفتح، واضغط مطوّلاً واسحب أي عنصر لترتيبه. زر السماعة يسمّعك عينة.' : 'مرّر المؤشر على المجلد ليفتح، واسحب أي عنصر لترتيبه. زر السماعة يسمّعك عينة. من الكيبورد: Shift مع الأسهم.')
+  : `مرتّبة ${SORTS[cfg.sort] === 'أبجدي' ? 'أبجدياً' : SORTS[cfg.sort]}. للترتيب بالسحب اختر «${SORTS.manual}» من زر الترتيب.`;
 
 /* ---------- views ---------- */
 const framed = (() => { try { return window.top !== window; } catch { return true; } })();
@@ -124,7 +161,7 @@ function viewHome() {
   const my = seq;
   main.innerHTML = `<div class="wrap view">
     <div class="hdr"><div><h1 class="t">مكتبتي</h1><div class="sub">${cfg.demo ? 'الوضع التجريبي' : 'مرتبطة بـ OneDrive'}</div></div>
-      <div class="seg vsw" role="group" aria-label="طريقة العرض"><button data-a="home-view" data-v="shelf" class="${cfg.homeView === 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView === 'shelf'}">${I.folder}<span>مجلدات</span></button><button data-a="home-view" data-v="grid" class="${cfg.homeView !== 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView !== 'shelf'}">${I.grid}<span>أغلفة</span></button></div></div>
+      ${tools()}</div>
     <div id="fb"></div>
     <div id="homeBody" class="wrap"><div class="sk" style="height:116px"></div><div class="sk" style="height:150px"></div><div class="sk" style="height:220px"></div></div>
   </div>`;
@@ -135,11 +172,10 @@ function viewHome() {
   }, 450);
   const draw = () => {
     if (my !== seq || !items) return;
-    if (!$('#q') && items.length > FBAR_MIN) { $('#fb').innerHTML = fbar('ابحث عن كتاب أو سلسلة', countBy(items)); bindFbar(); }
-    else if ($('#q')) main.querySelectorAll('.fchip').forEach(b => { const k = b.dataset.v; b.querySelector('span').textContent = countBy(items)[k] || 0; });
+    syncFbar('ابحث عن كتاب أو سلسلة', countBy(items));
     if (qv.length >= 2 && deepQ !== qv) runDeep(qv);
     paint($('#homeBody'), homeBody(items, qv.length >= 2 && deepQ === qv ? deep : null));
-    const sh = $('#shelf'); if (sh) SHELF.mount(sh, items.filter(i => i.folder || i.audio), { onOpen: shelfOpen });
+    const sh = $('#shelf'); if (sh) SHELF.mount(sh, sortItems(items.filter(i => (i.folder || i.audio) && passes(i))), { onOpen: shelfOpen, key: rootKey(), sortable: cfg.sort === 'manual' && flt === 'all' && !qv });
   };
   rerender = draw;
   src().rootId().then(id => listChildren(id, list => { items = list; draw(); })).catch(e => { if (my === seq) $('#homeBody').innerHTML = viewError(e); });
@@ -167,12 +203,10 @@ function homeBody(items, deep) {
     const more = rec.slice(1, 8);
     if (more.length) h += `<section class="sec"><h2>استمعت مؤخراً</h2><div class="tiles">${more.map((r, i) => `<button class="tile sm${rise(i + 1)}" data-a="rp" data-id="${esc(r.id)}" data-parent="${esc(r.parent)}" aria-label="تشغيل ${esc(base(r.name))}"><div class="stack single">${cover(r.parentName || r.name, r.thumb, '', true, { id: r.id, name: r.name })}</div><b>${esc(base(r.name))}</b><small>${esc(r.parentName || 'كتاب')}</small></button>`).join('')}</div></section>`;
   }
-  if (plain && cfg.homeView === 'shelf' && (folders.length || books.length)) {
-    h += `<section class="sec"><h2>مكتبتي <small>${plr(folders.length + books.length, 'book')}</small></h2><div class="desk" id="shelf" role="list" aria-label="المجلدات والكتب"></div>
-      <p class="shint">${matchMedia('(pointer:coarse)').matches ? 'المس المجلد ليفتح، واضغط مطوّلاً واسحبه لترتيب مكتبتك.' : 'مرّر المؤشر على المجلد ليفتح، واسحبه لترتيب مكتبتك. من الكيبورد: Shift مع الأسهم.'}</p></section>`;
-  } else {
-    if (folders.length) h += `<section class="sec"><h2>السلاسل <small>${folders.length}</small></h2><div class="tiles">${folders.map((f, i) => tile(f, i)).join('')}</div></section>`;
-    if (books.length) h += `<section class="sec"><h2>كتب فردية <small>${books.length}</small></h2><div class="list g">${books.map((b, i) => bookRow(b, i)).join('')}</div></section>`;
+  if (folders.length || books.length) {
+    const n = folders.length + books.length;
+    if (cfg.homeView !== 'list') h += `<section class="sec"><h2>${plain ? 'مكتبتي' : 'النتائج'} <small>${plr(n, 'book')}</small></h2><div class="desk" id="shelf" role="list" aria-label="المجلدات والكتب"></div><p class="shint">${deskHint(cfg.sort === 'manual' && plain)}</p></section>`;
+    else h += `<section class="sec"><h2>${plain ? 'مكتبتي' : 'النتائج'} <small>${plr(n, 'book')}</small></h2><div class="list g">${sortItems(folders.concat(books)).map((x, i) => x.folder ? seriesRow(x, i) : bookRow(x, i)).join('')}</div></section>`;
   }
   if (deep) {
     const ids = new Set(items.map(i => i.id));
@@ -203,7 +237,7 @@ function seriesRow(f, i = 0) {
 /* داخل سلسلة */
 async function viewFolder(id) {
   const my = seq;
-  main.innerHTML = `<div class="wrap view"><div class="hdr"><button class="ib g" data-a="up" data-id="${esc(id)}" aria-label="رجوع">${I.back}</button></div><div id="fBody" class="wrap"><div class="sk" style="height:150px"></div><div class="sk" style="height:320px"></div></div></div>`;
+  main.innerHTML = `<div class="wrap view"><div class="hdr"><button class="ib g" data-a="up" data-id="${esc(id)}" aria-label="رجوع">${I.back}</button>${tools()}</div><div id="fBody" class="wrap"><div class="sk" style="height:150px"></div><div class="sk" style="height:320px"></div></div></div>`;
   try {
     let f = known.get(id);
     if (!f || !f.name) { f = await src().item(id); remember(f); }
@@ -218,9 +252,10 @@ function drawFolder(f, kids) {
   if (!body.querySelector('.fhead')) { paint(body, folderHead(f, kids) + `<div id="fb"></div><div id="fList" class="wrap"></div>`); }
   else { const h = body.querySelector('#fHeadBox'); if (h) { h.outerHTML = folderHead(f, kids); ART.scan(body); } }
   const tracks = kids.filter(k => k.audio);
-  if (tracks.length > FBAR_MIN && !$('#q')) { $('#fb').innerHTML = fbar('ابحث داخل السلسلة', countBy(tracks)); bindFbar(); }
-  else if ($('#q')) { const c = countBy(tracks); main.querySelectorAll('.fchip').forEach(b => { b.querySelector('span').textContent = c[b.dataset.v] || 0; }); }
+  syncFbar('ابحث داخل السلسلة', countBy(tracks));
   paint($('#fList'), folderList(f, kids));
+  const sh = $('#fshelf');
+  if (sh) SHELF.mount(sh, sortItems(kids.filter(k => (k.folder || k.audio) && passes(k))), { key: f.id, sortable: cfg.sort === 'manual' && flt === 'all' && !qv, onOpen: (it, el) => folderOpen(f, it, el) });
 }
 function folderHead(f, kids) {
   const subs = kids.filter(k => k.folder), tracks = kids.filter(k => k.audio);
@@ -246,10 +281,20 @@ function seriesTarget(tracks) {
 function folderList(f, kids) {
   const subs = kids.filter(k => k.folder && passes(k)), all = kids.filter(k => k.audio), tracks = all.filter(passes);
   let h = '';
-  if (subs.length) h += `<section class="sec"><h2>${all.length ? 'مجلدات' : 'الأجزاء'}</h2><div class="tiles">${subs.map((s, i) => tile(s, i)).join('')}</div></section>`;
-  if (tracks.length) h += `<div class="list g">${tracks.map((t, i) => trackRow(t, all.indexOf(t), f.id, i)).join('')}</div>`;
+  if (subs.length || tracks.length) {
+    const sortable = cfg.sort === 'manual' && flt === 'all' && !qv;
+    if (cfg.homeView !== 'list') h += `<div class="desk" id="fshelf" role="list" aria-label="أجزاء «${esc(f.name)}»"></div><p class="shint">${deskHint(sortable)}</p>`;
+    else {
+      const list = cfg.sort === 'manual' ? subs.concat(tracks) : sortItems(subs.concat(tracks));
+      h += `<div class="list g">${list.map((t, i) => t.folder ? seriesRow(t, i) : trackRow(t, all.indexOf(t), f.id, i)).join('')}</div>`;
+    }
+  }
   if (!subs.length && !tracks.length) h += `<div class="empty">${all.length || kids.some(k => k.folder) ? (qv ? `ما فيه نتائج لـ «${esc(qv)}»` : 'ما فيه أجزاء بهذي الحالة.') : 'ما فيه ملفات صوتية في هذا المجلد.'}</div>`;
   return h;
+}
+function folderOpen(f, it, el) {
+  if (it.folder) { vtFrom = el.querySelector('.art.on') || el.querySelector('.front'); location.hash = '#/f/' + encodeURIComponent(it.id); return; }
+  A.rp({ id: it.id, parent: f.id });
 }
 function trackRow(t, idx, parent, i = 0) {
   const p = prog(t.id), dur = (p && p.dur) || t.dur, st = trackStatus(t.id, dur), isCur = cur && cur.id === t.id, on = isCur && !audio.paused;

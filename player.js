@@ -111,7 +111,7 @@ audio.addEventListener('loadedmetadata', () => {
   if (cur && data.recents[cur.id]) data.recents[cur.id].dur = audio.duration;
   renderTime(); renderMarkers();
 });
-audio.addEventListener('play', () => { audio.playbackRate = cfg.speed; renderPP(); if (audio.src !== SILENT) refreshLists(); });
+audio.addEventListener('play', () => { audio.playbackRate = cfg.speed; renderPP(); if (audio.src !== SILENT) { if (typeof SAMPLE !== 'undefined') SAMPLE.stop(false); refreshLists(); } });
 audio.addEventListener('playing', () => document.body.classList.toggle('playing', audio.src !== SILENT));
 audio.addEventListener('playing', () => { retrying = false; if (audio.src !== SILENT) { FX.attach(); FX.kick(); } });
 audio.addEventListener('pause', () => { document.body.classList.remove('playing'); if (audio.src === SILENT) return; saveProgress(); scheduleSync(2000); renderPP(); refreshLists(); });
@@ -306,6 +306,69 @@ function delEntry(kind, id) {
 }
 function afterEntryChange() { renderPanel(); renderMarkers(); const r = route(); if (r.name === 'marks' || r.name === 'notes') render(); }
 
+/* ---------- عيّنة سريعة: ثواني من منتصف الكتاب بدون ما تتغيّر مواضع الاستماع ---------- */
+const SAMPLE = (() => {
+  const a = new Audio(); a.preload = 'auto';
+  const LEN = 20;
+  let id = null, resume = false, t0 = 0, raf = 0, gen = 0, fadeT = 0;
+  const btns = () => id ? document.querySelectorAll(`.smp[data-id="${CSS.escape(id)}"]`) : [];
+  function ui() {
+    document.querySelectorAll('.smp.on').forEach(b => { if (b.dataset.id !== id) { b.classList.remove('on'); b.style.removeProperty('--sp'); b.innerHTML = I.sample; b.setAttribute('aria-pressed', 'false'); } });
+    btns().forEach(b => { if (!b.classList.contains('on')) { b.classList.add('on'); b.innerHTML = I.stopS; b.setAttribute('aria-pressed', 'true'); } });
+  }
+  function fade(to, ms, then) {
+    clearInterval(fadeT); const from = a.volume, st = performance.now();
+    fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - st) / ms); try { a.volume = from + (to - from) * k; } catch {} if (k >= 1) { clearInterval(fadeT); then && then(); } }, 30);
+  }
+  function tick() {
+    raf = 0; if (!id) return;
+    const k = Math.max(0, Math.min(1, (a.currentTime - t0) / LEN));
+    btns().forEach(b => b.style.setProperty('--sp', k.toFixed(3)));
+    if (k >= 1) { stop(true); return; }
+    raf = requestAnimationFrame(tick);
+  }
+  function stop(resumeMain = true) {
+    if (!id) return;
+    const g = ++gen, r = resume && resumeMain;
+    id = null; resume = false; cancelAnimationFrame(raf); raf = 0; ui();
+    fade(0, 220, () => { if (g === gen) a.pause(); });
+    if (r) play();
+  }
+  async function start(it) {
+    if (id === it.id) { stop(true); return; }
+    const keep = resume; if (id) stop(false);
+    const g = ++gen; id = it.id;
+    try { a.src = SILENT; const pp = a.play(); if (pp) pp.catch(() => {}); } catch {} // تفعيل داخل لمسة المستخدم (iOS)
+    resume = keep || (!!cur && !audio.paused); if (!audio.paused) pause();
+    ui();
+    try {
+      let tr = Object.assign({}, known.get(it.id) || {}, it.name ? it : { id: it.id, parent: it.parent });
+      if (!tr.name) { try { tr = Object.assign(await src().item(it.id), tr); } catch {} }
+      if (it.folder) {
+        const tracks = (await childrenQuick(it.id)).filter(k => k.audio);
+        tr = tracks.length ? seriesTarget(tracks).target : null;
+        if (!tr) throw new Error('empty');
+      }
+      const url = await src().stream(tr.id); if (g !== gen) return;
+      a.volume = 0; a.src = url;
+      await new Promise((res, rej) => { a.onloadedmetadata = res; a.onerror = rej; });
+      if (g !== gen) return;
+      const d = isFinite(a.duration) && a.duration ? a.duration : (tr.dur || 0);
+      t0 = d > LEN * 2 ? Math.min(d * .15, d - LEN - 2) : 0;
+      a.currentTime = t0; await a.play(); if (g !== gen) { a.pause(); return; }
+      fade(1, 600); raf = requestAnimationFrame(tick);
+      const par = it.folder ? it.id : (it.parent || tr.parent || '');
+      toast(`عيّنة من «${base(tr.name)}»`, 'شغّل الكتاب', () => { stop(false); playCtx = null; LS.set('ctx', null); openTrack(tr.id, par); });
+    } catch (e) {
+      if (g !== gen) return;
+      id = null; ui(); if (resume) { resume = false; play(); }
+      if (e && e.name === 'AuthError') authToast(); else toast(e && e.message === 'empty' ? 'ما فيه ملفات صوتية للعيّنة' : 'تعذّر تشغيل العيّنة');
+    }
+  }
+  a.addEventListener('ended', () => stop(true));
+  return { start, stop, sync: ui, active: () => id };
+})();
+
 /* ---------- sheet ---------- */
 const sheet = $('#sheet'); let sheetState = null, sheetGen = 0, sheetReturn = null;
 function openSheet(html) {
@@ -401,6 +464,7 @@ function openBookSheet(d) {
     else if (st === 'prog') opts += `<button class="opt ic${rise(0)}" data-a="bs-resume">${I.play(18)}<span>متابعة من <b class="mono">${fmt(p.pos)}</b></span></button>`;
     opts += `<button class="opt ic${rise(1)}" data-a="bs-start">${st === 'new' && !isCur ? I.play(18) : I.restart}<span>${st === 'new' && !isCur ? 'تشغيل' : 'تشغيل من البداية'}</span></button>`;
   }
+  opts += `<button class="opt ic${rise(2)}" data-a="bs-sample">${I.sample}<span>استمع لعيّنة</span><em>20 ثانية من ${b.folder ? 'الجزء الحالي' : 'منتصف الكتاب'}</em></button>`;
   const n = entriesFor(b.folder ? b.id : b.id, b.folder).length;
   opts += `<button class="opt ic${rise(3)}" data-a="bs-tag">${I.tagS}<span>${tt.id !== b.id ? 'تصنيف السلسلة' : 'تصنيف'}</span><em>${tgs.map(t => `<i style="background:${data.tags[t].color}"></i>${esc(data.tags[t].name)}`).join('، ') || ''}</em></button>`;
   opts += `<button class="opt ic${rise(4)}" data-a="bs-export" ${n ? '' : 'disabled'}>${I.doc}<span>تصدير الملاحظات</span><em>${n ? plr(n, 'item') : 'ما فيه ملاحظات'}</em></button>`;
@@ -582,7 +646,21 @@ const A = {
   't-lite'() { cfg.lite = !cfg.lite; saveCfg(); applyCfg(); render(); },
   'theme-opt'(d) { cfg.theme = d.v; saveCfg(); FX.applyTheme(true); render(); },
   't-viz'() { cfg.viz = cfg.viz === false; saveCfg(); render(); if (cfg.viz && !audio.paused) FX.kick(); },
-  'home-view'(d) { if (cfg.homeView === d.v) return; cfg.homeView = d.v; saveCfg(); FX.vt(render); }
+  'home-view'(d) { if (cfg.homeView === d.v) return; cfg.homeView = d.v; saveCfg(); FX.vt(render); },
+  'search-open'(d) {
+    const open = !(d.close || searchOpen || qv || flt !== 'all');
+    searchOpen = open; if (!open) { qv = ''; flt = 'all'; }
+    const b = main.querySelector('[data-a="search-open"]'); if (b) { b.classList.toggle('on', open); b.setAttribute('aria-expanded', open); }
+    ANIM = false; rerender && rerender();
+    if (open) { const q = $('#q'); if (q) q.focus(); } else if (b) b.focus();
+  },
+  'sort-menu'() {
+    openSheet(`<div class="grab" aria-hidden="true"></div><div class="hdr"><h2 style="margin:0;font-size:20px;font-weight:700">ترتيب الكتب</h2><button class="ib g" data-a="sheet-close" aria-label="إغلاق" style="width:40px;height:40px">${I.x}</button></div>
+      <div class="opts" role="radiogroup" aria-label="ترتيب الكتب">${Object.keys(SORTS).map((k, i) => `<button class="opt ic${rise(i)}" role="radio" aria-checked="${cfg.sort === k}" data-a="sort-opt" data-v="${k}">${cfg.sort === k ? I.check : '<i class="ck0"></i>'}<span>${SORTS[k]}</span><em>${SORT_HINT[k]}</em></button>`).join('')}</div>`);
+  },
+  'sort-opt'(d) { closeSheet(); if (cfg.sort === d.v) return; cfg.sort = d.v; saveCfg(); FX.vt(render); toast('الترتيب: ' + SORTS[d.v]); },
+  sample(d) { SAMPLE.start({ id: d.id, name: d.name || '', parent: d.parent || '', folder: d.folder === '1' }); },
+  'bs-sample'() { const b = sheetState && sheetState.book; if (!b) return; closeSheet(); SAMPLE.start(b); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
@@ -591,6 +669,9 @@ document.addEventListener('click', e => {
   e.preventDefault(); fn(el.dataset, el);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName) && !sheet.classList.contains('open') && main.querySelector('[data-a="search-open"]')) {
+    e.preventDefault(); if (!$('#q')) A['search-open']({}); else $('#q').focus(); return;
+  }
   if (sheet.classList.contains('open')) {
     if (e.key === 'Tab') {
       const f = [...sheet.querySelectorAll('button:not([disabled]),a[href],input,textarea')].filter(x => x.offsetParent);

@@ -96,6 +96,10 @@ const I = {
   open: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', { s: 18 }),
   more: sv('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', { f: 'currentColor', s: 20 }),
   markChip: sv('<path d="M7 4h10v16l-5-4-5 4z"/>', { s: 15 }),
+  sort: sv('<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 11h5M14 16h3"/>', { s: 18 }),
+  listS: sv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>', { s: 16 }),
+  sample: sv('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/>', { s: 15, w: 2 }),
+  stopS: sv('<rect x="7" y="7" width="10" height="10" rx="2"/>', { f: 'currentColor', s: 13 }),
   shelf: sv('<path d="M3 20h18M5 20V6h3v14M10 20V4h3v16M15.2 7.4l2.9-.8 3 12.6"/>', { s: 16 }),
   grid: sv('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>', { s: 16 }),
   doc: sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>', { s: 18 })
@@ -108,7 +112,8 @@ const liveBars = (s = 14) => `<svg class="bw eq" width="${s}" height="${s}" view
 const bookWave = (s = 28) => `<svg class="bw" width="${Math.round(s * .87)}" height="${s}" viewBox="0 0 155 178" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO_FRAME}"/><path d="M40 104a37.5 37.5 0 0 1 75 0" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="32" y="97" width="19" height="38" rx="8" fill="currentColor"/><rect x="104" y="97" width="19" height="38" rx="8" fill="currentColor"/><g fill="currentColor"><rect class="w w1" x="60" y="104" width="6" height="22" rx="3"/><rect class="w w2" x="70" y="98" width="6" height="34" rx="3"/><rect class="w w3" x="80" y="104" width="6" height="22" rx="3"/><rect class="w w4" x="90" y="109" width="6" height="12" rx="3"/></g></svg>`;
 
 /* ---------- config & state ---------- */
-let cfg = Object.assign({ clientId: CLIENT_ID, rootPath: '', rootId: '', rootIdPath: null, demo: false, skip: 30, pauseOnNote: true, lite: false, speed: 1, theme: 'auto', viz: true, homeView: 'shelf' }, LS.get('cfg', {}));
+let cfg = Object.assign({ clientId: CLIENT_ID, rootPath: '', rootId: '', rootIdPath: null, demo: false, skip: 30, pauseOnNote: true, lite: false, speed: 1, theme: 'auto', viz: true, homeView: 'shelf', sort: 'manual' }, LS.get('cfg', {}));
+if (cfg.homeView !== 'list') cfg.homeView = 'shelf'; // «أغلفة» القديمة صارت «قائمة»
 if (CLIENT_ID) cfg.clientId = CLIENT_ID;
 const saveCfg = () => LS.set('cfg', cfg);
 let tok = LS.get('tok', null);

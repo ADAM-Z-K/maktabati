@@ -7,7 +7,7 @@ const SHELF = (() => {
   let host = null, items = [], order = [], B = new Map(), raf = 0, last = 0, W = 0, cols = 2, cw = 160, chh = 130, drag = null, ro = null, opts = {}, entered = false, saveT = 0;
   const mem = new Map(); // المواضع تبقى بين إعادة الرسم حتى لا تقفز العناصر
 
-  const rootId = () => rootKey();
+  const rootId = () => opts.key || rootKey();
   function savedOrder() { const o = data.order && data.order[rootId()]; return o && !o.del ? o.ids || [] : []; }
   function persistOrder() {
     clearTimeout(saveT);
@@ -43,6 +43,7 @@ const SHELF = (() => {
       <linearGradient id="fr${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="r1"/><stop offset=".38" class="r0"/><stop offset=".72" class="r0"/><stop offset="1" class="r2"/></linearGradient></defs>
       <path d="${BACK}" fill="url(#fg${n})"/><path d="${BACK}" class="rim" stroke="url(#fr${n})"/></svg>`;
   }
+  const smp = (it, name) => `<button class="smp" data-a="sample" data-id="${esc(it.id)}" data-parent="${esc(it.parent || '')}"${it.folder ? ' data-folder="1"' : ''} aria-pressed="false" aria-label="استمع لعيّنة من «${name}»" title="عيّنة 20 ثانية">${I.sample}</button>`;
   function cardHTML(it) {
     const st = statusOf(it), isCur = !!(cur && (cur.id === it.id || (it.folder && cur.parent === it.id)));
     const name = esc(base(it.name)), h = hue(it.name);
@@ -51,24 +52,25 @@ const SHELF = (() => {
     const label = `${name}، ${it.folder ? 'سلسلة' : 'كتاب'}، ${ST[st]}${isCur ? '، يُشغَّل الآن' : ''}`;
     if (it.folder) {
       const sub = it.count ? plr(it.count, 'item') : 'مجلد';
-      return `<button class="dk fo${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" aria-roledescription="مجلد" aria-label="${label}">
+      return `<div class="dk fo${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" role="listitem"><button class="dkmain" aria-roledescription="مجلد" aria-label="${label}">
         <span class="dkin">${backSVG()}
           <span class="papers" aria-hidden="true"><i></i><i></i><i class="art"></i></span>
           <span class="front"><span class="ttl"><b>${name}</b>${live}</span><small>${sub}${st === 'prog' ? ' · ' + ST.prog : ''}</small>${badge}</span>
-        </span></button>`;
+        </span></button>${smp(it, name)}</div>`;
     }
     const p = prog(it.id), dur = (p && p.dur) || it.dur, pct = st === 'prog' && dur && p ? Math.min(100, p.pos / dur * 100) : 0;
-    return `<button class="dk fi${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" aria-roledescription="ملف" aria-label="${label}">
+    return `<div class="dk fi${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" role="listitem"><button class="dkmain" aria-roledescription="ملف" aria-label="${label}">
       <span class="dkin"><span class="doc"><i class="art"></i><span class="dname"><b>${name}</b></span>${pct ? `<span class="pbar"><i style="width:${pct}%"></i></span>` : ''}${badge}</span>
-        <span class="meta"><span class="ttl"><b>${name}</b>${live}</span><small>${dur ? fmtLong(dur) : 'ملف صوتي'}</small></span>
-      </span></button>`;
+        <span class="meta"><span class="ttl"><b>${name}</b>${live}</span><small>${[dur ? fmtLong(dur) : 'ملف صوتي', st === 'done' ? 'مكتمل' : ''].filter(Boolean).join(' · ')}</small></span>
+      </span></button>${smp(it, name)}</div>`;
   }
 
   function mount(el, list, o = {}) {
     opts = o; const fresh = el !== host; host = el; items = list;
     const ids = new Set(list.map(x => x.id));
-    const saved = savedOrder().filter(id => ids.has(id));
+    const saved = opts.sortable === false ? [] : savedOrder().filter(id => ids.has(id));
     order = saved.concat(list.map(x => x.id).filter(id => !saved.includes(id)));
+    host.classList.toggle('fixed', opts.sortable === false);
     host.innerHTML = order.map(id => cardHTML(list.find(x => x.id === id))).join('');
     B = new Map();
     metrics();
@@ -84,7 +86,7 @@ const SHELF = (() => {
     for (const id of order) {
       const b = B.get(id);
       if (!mem.has(id)) {
-        if (anim && !entered) { b.x = b.tx; b.y = b.ty + 46; b.a = (hash(id) % 9) - 4; b.delay = i * 55; b.el.classList.add('pre'); }
+        if (anim && (!entered || fresh)) { b.x = b.tx; b.y = b.ty + 46; b.a = (hash(id) % 9) - 4; b.delay = i * 55; b.el.classList.add('pre'); }
         else { b.x = b.tx; b.y = b.ty; b.a = b.ta; }
       }
       i++; paint(b);
@@ -100,6 +102,7 @@ const SHELF = (() => {
         return FX.tone(u);
       }).then(t => { if (t && t.s > 14 && b.el.isConnected) { b.el.style.setProperty('--fh', t.h); b.el.style.setProperty('--fs', Math.min(72, Math.max(34, t.s)) + '%'); } }).catch(() => {});
     }
+    if (typeof SAMPLE !== 'undefined') SAMPLE.sync();
     if (fresh) { if (ro) ro.disconnect(); ro = new ResizeObserver(() => { const w = host.clientWidth; if (w && Math.abs(w - W) > 1) { metrics(); layout(); wake(); } }); ro.observe(host); }
     wake();
   }
@@ -160,13 +163,13 @@ const SHELF = (() => {
   }
 
   function bind(b) {
-    const el = b.el;
+    const el = b.el, btn = el.querySelector('.dkmain');
     el.addEventListener('pointerdown', e => {
-      if (e.button > 0) return;
+      if (e.button > 0 || e.target.closest('.smp')) return;
       const r = host.getBoundingClientRect();
       drag = { b, id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now(), px: e.clientX - r.left, py: e.clientY - r.top, ox: e.clientX - r.left - b.x, oy: e.clientY - r.top - b.y, live: false, touch: e.pointerType === 'touch', hold: 0 };
       // على اللمس: المجلد ينفتح فوراً، والضغطة المطوّلة ترفعه للسحب، والسحب السريع يبقى تمرير للصفحة
-      if (drag.touch) { el.classList.add('peek'); drag.hold = setTimeout(() => { if (drag && drag.b === b && !drag.moved) lift(); }, 260); }
+      if (drag.touch) { el.classList.add('peek'); if (opts.sortable !== false) drag.hold = setTimeout(() => { if (drag && drag.b === b && !drag.moved) lift(); }, 260); }
       el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', e => {
@@ -175,7 +178,7 @@ const SHELF = (() => {
       const dist = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
       if (!drag.live) {
         if (drag.touch) { if (dist > 10) { drag.moved = true; clearTimeout(drag.hold); unpeek(el); } return; }
-        if (dist > 6) lift(); else return;
+        if (dist > 6 && opts.sortable !== false) lift(); else return;
       }
       if (moveTo(b, slotAt(drag.px, drag.py))) knock(b, 800);
       wake();
@@ -199,16 +202,16 @@ const SHELF = (() => {
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', () => { if (drag && drag.b === b) { clearTimeout(drag.hold); el.classList.remove('lift', 'peek'); host.classList.remove('dragging'); drag = null; layout(); wake(); } });
     // نفتح عند «click» لا عند رفع الإصبع: وإلا تقع نقرة اللمس اللاحقة على خلفية النافذة اللي انفتحت فتقفلها
-    el.addEventListener('click', e => { e.preventDefault(); if (e.detail === 0 || (b.tap && performance.now() - b.tap < 700)) { b.tap = 0; open(b); } });
-    el.addEventListener('keydown', e => {
+    btn.addEventListener('click', e => { e.preventDefault(); if (e.detail === 0 || (b.tap && performance.now() - b.tap < 700)) { b.tap = 0; open(b); } });
+    btn.addEventListener('keydown', e => {
       const map = { ArrowLeft: 1, ArrowRight: -1, ArrowDown: cols, ArrowUp: -cols }, dir = map[e.key];
       if (!dir) return;
       e.preventDefault(); e.stopPropagation();
       const i = order.indexOf(b.id);
-      if (e.shiftKey || e.altKey) {
+      if ((e.shiftKey || e.altKey) && opts.sortable !== false) {
         if (moveTo(b, i + dir)) { knock(b, 700); persistOrder(); wake(); toast(`نُقل «${base(b.it.name)}» إلى المكان ${order.indexOf(b.id) + 1}`); }
-        el.focus();
-      } else { const nb = B.get(order[i + dir]); if (nb) nb.el.focus(); }
+        btn.focus();
+      } else { const nb = B.get(order[i + dir]); if (nb) nb.el.querySelector('.dkmain').focus(); }
     });
   }
   function unpeek(el) { setTimeout(() => { if (!(drag && drag.b && drag.b.el === el)) el.classList.remove('peek'); }, 260); }
