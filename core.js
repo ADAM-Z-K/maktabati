@@ -96,6 +96,8 @@ const I = {
   open: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', { s: 18 }),
   more: sv('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', { f: 'currentColor', s: 20 }),
   markChip: sv('<path d="M7 4h10v16l-5-4-5 4z"/>', { s: 15 }),
+  shelf: sv('<path d="M3 20h18M5 20V6h3v14M10 20V4h3v16M15.2 7.4l2.9-.8 3 12.6"/>', { s: 16 }),
+  grid: sv('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>', { s: 16 }),
   doc: sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>', { s: 18 })
 };
 const eq = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>';
@@ -104,12 +106,12 @@ const LOGO_FRAME = 'M0 178V49A49 49 0 0 1 49 0h106v178zM18.3 159.7h118.4V18.3H50
 const bookWave = (s = 28) => `<svg class="bw" width="${Math.round(s * .87)}" height="${s}" viewBox="0 0 155 178" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO_FRAME}"/><path d="M40 104a37.5 37.5 0 0 1 75 0" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="32" y="97" width="19" height="38" rx="8" fill="currentColor"/><rect x="104" y="97" width="19" height="38" rx="8" fill="currentColor"/><g fill="currentColor"><rect class="w w1" x="60" y="104" width="6" height="22" rx="3"/><rect class="w w2" x="70" y="98" width="6" height="34" rx="3"/><rect class="w w3" x="80" y="104" width="6" height="22" rx="3"/><rect class="w w4" x="90" y="109" width="6" height="12" rx="3"/></g></svg>`;
 
 /* ---------- config & state ---------- */
-let cfg = Object.assign({ clientId: CLIENT_ID, rootPath: '', rootId: '', rootIdPath: null, demo: false, skip: 30, pauseOnNote: true, lite: false, speed: 1 }, LS.get('cfg', {}));
+let cfg = Object.assign({ clientId: CLIENT_ID, rootPath: '', rootId: '', rootIdPath: null, demo: false, skip: 30, pauseOnNote: true, lite: false, speed: 1, theme: 'auto', viz: true, homeView: 'shelf' }, LS.get('cfg', {}));
 if (CLIENT_ID) cfg.clientId = CLIENT_ID;
 const saveCfg = () => LS.set('cfg', cfg);
 let tok = LS.get('tok', null);
 let data = LS.get('data', null) || {};
-const DKEYS = ['progress', 'marks', 'notes', 'recents', 'tags', 'tagged'];
+const DKEYS = ['progress', 'marks', 'notes', 'recents', 'tags', 'tagged', 'order'];
 for (const k of DKEYS) data[k] = data[k] || {};
 const known = new Map();
 const memKids = new Map();
@@ -215,7 +217,22 @@ function makeWav(sec, tone) {
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
-  for (let i = 0; i < n; i++) { const t = i / sr, ph = t % 3; const a = tone && ph < .35 ? Math.sin(Math.PI * ph / .35) * .16 * Math.sin(2 * Math.PI * (ph < .17 ? 523 : 659) * t) : 0; v.setUint8(44 + i, 128 + Math.round(127 * a)); }
+  if (!tone) { for (let i = 0; i < n; i++) v.setUint8(44 + i, 128); return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); }
+  /* صوت تجريبي يشبه إيقاع الكلام: مقاطع بنبرة متغيّرة ووقفات بين الجمل (بدون كلمات حقيقية) */
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const segs = []; let at = .4;
+  while (at < sec - .5) { const syl = 3 + Math.floor(rnd() * 7); for (let k = 0; k < syl && at < sec - .5; k++) { const d = .11 + rnd() * .2; segs.push([at, d, 105 + rnd() * 80, .45 + rnd() * .55]); at += d + .02 + rnd() * .05; } at += .28 + rnd() * .6; }
+  let si = 0, ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; while (si < segs.length && t > segs[si][0] + segs[si][1]) si++;
+    let a = 0; const g = segs[si];
+    if (g && t >= g[0]) {
+      const u = (t - g[0]) / g[1], env = Math.sin(Math.PI * u) ** .7 * g[3], f0 = g[2] * (1 + .08 * Math.sin(u * 3));
+      ph += 2 * Math.PI * f0 / sr;
+      a = env * (.5 * Math.sin(ph) + .3 * Math.sin(2 * ph) + .22 * Math.sin(3 * ph) + .14 * Math.sin(5 * ph) + .08 * Math.sin(8 * ph)) * .22;
+    }
+    v.setUint8(44 + i, 128 + Math.round(127 * Math.max(-1, Math.min(1, a))));
+  }
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 let demoT = null, demoAudio = null;
@@ -266,12 +283,12 @@ async function doSync() {
   if (syncing) { scheduleSync(5000); return; }
   syncing = true;
   try {
-    const before = JSON.stringify([data.marks, data.notes, data.tags, data.tagged]);
+    const before = JSON.stringify([data.marks, data.notes, data.tags, data.tagged, data.order]);
     const remote = await live.load();
     if (remote) mergeInto(data, remote);
     prune(); persist(); lastPull = Date.now();
     await live.save(data);
-    if (JSON.stringify([data.marks, data.notes, data.tags, data.tagged]) !== before) { renderPanel(); renderMarkers(); const r = route(); if (['marks', 'notes', 'tags', 'tag', 'settings'].includes(r.name)) render(); }
+    if (JSON.stringify([data.marks, data.notes, data.tags, data.tagged, data.order]) !== before) { renderPanel(); renderMarkers(); const r = route(); if (['home', 'marks', 'notes', 'tags', 'tag', 'settings'].includes(r.name)) render(); }
   } catch (e) { console.warn('sync', e); if (e.name === 'AuthError') authToast(); }
   finally { syncing = false; }
 }

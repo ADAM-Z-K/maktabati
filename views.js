@@ -28,6 +28,7 @@ function render() {
   if (!loggedIn()) return viewSetup();
   const r = route();
   const navKey = r.name === 'folder' ? 'home' : r.name === 'tag' ? 'tags' : r.name;
+  if (r.name !== 'folder') FX.setViewTone(null);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === navKey));
   main.scrollTop = 0;
   ({ home: viewHome, folder: () => viewFolder(r.id), tags: viewTags, tag: () => viewTag(r.id), marks: () => viewList('marks'), notes: () => viewList('notes'), settings: viewSettings })[r.name]();
@@ -110,7 +111,7 @@ function viewSetup() {
       <p>تسجّل الدخول مرة وحدة، وبعدها يفتح التطبيق على مكتبتك مباشرة.</p>
       ${hard ? '' : `<label class="field">معرّف التطبيق (Client ID)<input class="in mono" id="fClient" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(cfg.clientId)}" autocomplete="off" spellcheck="false"></label>`}
       <label class="field">مجلد الكتب الصوتية في ون درايف<input class="in" id="fRoot" placeholder="مثال: الكتب الصوتية" value="${esc(cfg.rootPath)}"></label>
-      ${framed ? '<p style="font-size:13px;color:#FFD27A">هذي معاينة داخل Claude: تسجيل الدخول يشتغل بعد ما ترفع التطبيق على موقعك. جرّب الوضع التجريبي تحت.</p>' : ''}
+      ${framed ? '<p style="font-size:13px;color:var(--mk)">هذي معاينة داخل Claude: تسجيل الدخول يشتغل بعد ما ترفع التطبيق على موقعك. جرّب الوضع التجريبي تحت.</p>' : ''}
       <button class="btn w" data-a="login">تسجيل الدخول بحساب مايكروسوفت</button>
       ${hard ? '' : `<p style="font-size:13px">عنوان إعادة التوجيه اللي تسجّله في Azure (نوع Single-page application):</p><div class="code">${esc(redirectUri())}</div>`}
     </div>
@@ -122,7 +123,8 @@ function viewSetup() {
 function viewHome() {
   const my = seq;
   main.innerHTML = `<div class="wrap view">
-    <div class="hdr"><div><h1 class="t">مكتبتي</h1><div class="sub">${cfg.demo ? 'الوضع التجريبي' : 'مرتبطة بـ OneDrive'}</div></div></div>
+    <div class="hdr"><div><h1 class="t">مكتبتي</h1><div class="sub">${cfg.demo ? 'الوضع التجريبي' : 'مرتبطة بـ OneDrive'}</div></div>
+      <div class="seg vsw" role="group" aria-label="طريقة العرض"><button data-a="home-view" data-v="shelf" class="${cfg.homeView === 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView === 'shelf'}">${I.shelf}<span>رف</span></button><button data-a="home-view" data-v="grid" class="${cfg.homeView !== 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView !== 'shelf'}">${I.grid}<span>شبكة</span></button></div></div>
     <div id="fb"></div>
     <div id="homeBody" class="wrap"><div class="sk" style="height:116px"></div><div class="sk" style="height:150px"></div><div class="sk" style="height:220px"></div></div>
   </div>`;
@@ -137,10 +139,16 @@ function viewHome() {
     else if ($('#q')) main.querySelectorAll('.fchip').forEach(b => { const k = b.dataset.v; b.querySelector('span').textContent = countBy(items)[k] || 0; });
     if (qv.length >= 2 && deepQ !== qv) runDeep(qv);
     paint($('#homeBody'), homeBody(items, qv.length >= 2 && deepQ === qv ? deep : null));
+    const sh = $('#shelf'); if (sh) SHELF.mount(sh, items.filter(i => i.folder || i.audio), { onOpen: shelfOpen });
   };
   rerender = draw;
   src().rootId().then(id => listChildren(id, list => { items = list; draw(); })).catch(e => { if (my === seq) $('#homeBody').innerHTML = viewError(e); });
 }
+function shelfOpen(it, el) {
+  if (it.folder) { vtFrom = el.querySelector('.sp'); location.hash = '#/f/' + encodeURIComponent(it.id); }
+  else openBookSheet({ id: it.id, parent: it.parent || '' });
+}
+let vtFrom = null; /* العنصر الذي يتحوّل إلى غلاف الصفحة التالية */
 function homeBody(items, deep) {
   const folders = items.filter(i => i.folder && passes(i)), books = items.filter(i => i.audio && passes(i));
   const plain = flt === 'all' && !qv;
@@ -159,8 +167,13 @@ function homeBody(items, deep) {
     const more = rec.slice(1, 8);
     if (more.length) h += `<section class="sec"><h2>استمعت مؤخراً</h2><div class="tiles">${more.map((r, i) => `<button class="tile sm${rise(i + 1)}" data-a="rp" data-id="${esc(r.id)}" data-parent="${esc(r.parent)}" aria-label="تشغيل ${esc(base(r.name))}"><div class="stack single">${cover(r.parentName || r.name, r.thumb, '', true, { id: r.id, name: r.name })}</div><b>${esc(base(r.name))}</b><small>${esc(r.parentName || 'كتاب')}</small></button>`).join('')}</div></section>`;
   }
-  if (folders.length) h += `<section class="sec"><h2>السلاسل <small>${folders.length}</small></h2><div class="tiles">${folders.map((f, i) => tile(f, i)).join('')}</div></section>`;
-  if (books.length) h += `<section class="sec"><h2>كتب فردية <small>${books.length}</small></h2><div class="list g">${books.map((b, i) => bookRow(b, i)).join('')}</div></section>`;
+  if (plain && cfg.homeView === 'shelf' && (folders.length || books.length)) {
+    h += `<section class="sec"><h2>رفّي <small>${plr(folders.length + books.length, 'book')}</small></h2><div class="shelf" id="shelf" role="list" aria-label="رف الكتب"></div>
+      <p class="shint">${matchMedia('(pointer:coarse)').matches ? 'اضغط مطوّلاً على كتاب واسحبه لترتيب رفّك، أو ارمِه بسرعة.' : 'اسحب أي كتاب لترتيب رفّك، أو ارمِه بسرعة. من الكيبورد: Shift مع الأسهم.'}</p></section>`;
+  } else {
+    if (folders.length) h += `<section class="sec"><h2>السلاسل <small>${folders.length}</small></h2><div class="tiles">${folders.map((f, i) => tile(f, i)).join('')}</div></section>`;
+    if (books.length) h += `<section class="sec"><h2>كتب فردية <small>${books.length}</small></h2><div class="list g">${books.map((b, i) => bookRow(b, i)).join('')}</div></section>`;
+  }
   if (deep) {
     const ids = new Set(items.map(i => i.id));
     const extra = deep.filter(d => !ids.has(d.id) && (flt === 'all' || statusOf(d) === flt));
@@ -174,7 +187,7 @@ function homeBody(items, deep) {
 }
 function tile(f, i) {
   const st = seriesStatus(f.id);
-  return `<a class="tile${rise(i)}" href="#/f/${encodeURIComponent(f.id)}"><div class="stack">${cover(f.name, folderCover(f), '', true, Object.assign({}, f, { folder: true }))}${st !== 'new' ? `<span class="stb ${st}">${st === 'done' ? I.check : ''}</span>` : ''}</div><b>${esc(f.name)}${tagDots(f.id)}</b><small>${f.count ? plr(f.count, 'item') : 'مجلد'}</small></a>`;
+  return `<a class="tile${rise(i)}" href="#/f/${encodeURIComponent(f.id)}" data-vt="1"><div class="stack">${cover(f.name, folderCover(f), '', true, Object.assign({}, f, { folder: true }))}${st !== 'new' ? `<span class="stb ${st}">${st === 'done' ? I.check : ''}</span>` : ''}</div><b>${esc(f.name)}${tagDots(f.id)}</b><small>${f.count ? plr(f.count, 'item') : 'مجلد'}</small></a>`;
 }
 function bookRow(b, i = 0) {
   const p = prog(b.id), dur = (p && p.dur) || b.dur, st = trackStatus(b.id, dur), isCur = cur && cur.id === b.id;
@@ -201,6 +214,7 @@ async function viewFolder(id) {
 }
 function drawFolder(f, kids) {
   const body = $('#fBody'); if (!body) return;
+  FX.setViewTone(f.name, folderCover(f) || ART.peek(Object.assign({}, f, { folder: true })));
   if (!body.querySelector('.fhead')) { paint(body, folderHead(f, kids) + `<div id="fb"></div><div id="fList" class="wrap"></div>`); }
   else { const h = body.querySelector('#fHeadBox'); if (h) { h.outerHTML = folderHead(f, kids); ART.scan(body); } }
   const tracks = kids.filter(k => k.audio);
@@ -320,6 +334,10 @@ function viewSettings() {
     <div class="card g"><h2>الحساب</h2><p id="acct">${cfg.demo ? 'الوضع التجريبي، بدون ون درايف' : '…'}</p>
       <div class="acts">${cfg.demo ? '<button class="btn sm w" data-a="exit-demo">ربط ون درايف</button>' : '<button class="btn sm g" data-a="sync">مزامنة الآن</button><button class="btn sm g" data-a="signout">تسجيل الخروج</button>'}</div></div>
     ${cfg.demo ? '' : `<div class="card g"><h2>مجلد المكتبة</h2><label class="field">المسار داخل ون درايف (فاضي = كل ون درايف)<input class="in" id="sRoot" value="${esc(cfg.rootPath)}" placeholder="مثال: الكتب الصوتية"></label><button class="btn sm g" data-a="save-root" style="align-self:flex-start">حفظ</button></div>`}
+    <div class="card g"><h2>المظهر</h2>
+      <div class="srow"><span>ألوان الواجهة</span><span class="sub">${FX.isDay() ? 'الحين: نهار' : 'الحين: ليل'}</span></div>
+      <div class="seg" role="group" aria-label="ألوان الواجهة">${[['auto', 'تلقائي'], ['day', 'نهار'], ['night', 'ليل']].map(([v, l]) => `<button class="${(cfg.theme || 'auto') === v ? 'on' : ''}" data-a="theme-opt" data-v="${v}" aria-pressed="${(cfg.theme || 'auto') === v}">${l}</button>`).join('')}</div>
+      ${sw('t-viz', cfg.viz !== false, FX.iOS ? 'موجات متحركة أثناء التشغيل' : 'موجات تتفاعل مع الصوت')}</div>
     <div class="card g"><h2>الاستماع</h2>
       <div class="srow"><span>مدة التقديم والرجوع</span></div>
       <div class="seg">${[10, 15, 30, 60].map(s => `<button class="${cfg.skip === s ? 'on' : ''}" data-a="skip-opt" data-v="${s}">${arNum(s)} ث</button>`).join('')}</div>

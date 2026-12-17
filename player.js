@@ -6,6 +6,7 @@ const SILENT = makeWav(0.2, false);
 let playCtx = LS.get('ctx', null), loadGen = 0, cur = null, queue = [], pendingSeek = null, wantPlay = false, unlocked = false, dragT = null, tab = 'marks', sleep = { mode: 0, at: 0 }, lastSave = 0, lastPos = 0, retrying = false;
 
 function unlock() {
+  FX.prep();
   if (unlocked) return; unlocked = true;
   try { if (!audio.src) audio.src = SILENT; const g0 = loadGen; audio.muted = true; const p = audio.play(); if (p) p.then(() => { if (loadGen === g0) audio.pause(); audio.muted = false; }).catch(() => { audio.muted = false; }); else audio.muted = false; } catch { audio.muted = false; }
 }
@@ -42,7 +43,7 @@ async function playItem(item, q, at, autoplay = true, pName) {
   if (!cur || cur.id !== item.id) return;
   const p = prog(item.id);
   pendingSeek = at != null ? at : (p && !isDone(p) ? p.pos : 0);
-  loadGen++; audio.muted = false; audio.src = url; audio.playbackRate = cfg.speed;
+  loadGen++; audio.muted = false; FX.beforeSrc(url); audio.src = url; audio.playbackRate = cfg.speed;
   if (autoplay) audio.play().catch(() => { wantPlay = false; renderPP(); });
   mediaMeta(); refreshLists();
 }
@@ -68,7 +69,7 @@ function qIndex() { return cur ? queue.findIndex(q => q.id === cur.id) : -1; }
 function next() { const i = qIndex(); if (i >= 0 && i < queue.length - 1) playItem(queue[i + 1], queue, 0, true, cur.parentName); else toast('هذا آخر جزء'); }
 function prev() { const i = qIndex(); if (audio.currentTime > 5 || i <= 0) { audio.currentTime = 0; return; } playItem(queue[i - 1], queue, 0, true, cur.parentName); }
 function setSpeed() { const i = SPEEDS.indexOf(cfg.speed); cfg.speed = SPEEDS[(i + 1) % SPEEDS.length]; audio.playbackRate = cfg.speed; saveCfg(); renderChips(); }
-function setHue(n) { document.documentElement.style.setProperty('--h', hue(n)); }
+function setHue(n) { FX.setPlayerTone(n, cur && cur.artU); }
 
 /* ---------- خلفية الموقع: صورة الكتاب المشغّل ---------- */
 let DEFAULT_BG = '';
@@ -96,6 +97,7 @@ async function applyCurArt() {
   const id = cur && cur.id, u = await curArt();
   if (!cur || cur.id !== id) return;
   setBg(u);
+  FX.setPlayerTone(cur.parentName || cur.name, u);
   if (u) {
     const s = safeUrl(u);
     document.querySelectorAll('.pcover, #mini .cover').forEach(el => { el.style.backgroundImage = `url("${s}"), ${grad(cur.parentName || cur.name)}`; el.textContent = ''; el.classList.add('has-art'); });
@@ -112,7 +114,7 @@ audio.addEventListener('loadedmetadata', () => {
 });
 audio.addEventListener('play', () => { audio.playbackRate = cfg.speed; renderPP(); if (audio.src !== SILENT) refreshLists(); });
 audio.addEventListener('playing', () => document.body.classList.toggle('playing', audio.src !== SILENT));
-audio.addEventListener('playing', () => { retrying = false; });
+audio.addEventListener('playing', () => { retrying = false; if (audio.src !== SILENT) { FX.attach(); FX.kick(); } });
 audio.addEventListener('pause', () => { document.body.classList.remove('playing'); if (audio.src === SILENT) return; saveProgress(); scheduleSync(2000); renderPP(); refreshLists(); });
 audio.addEventListener('timeupdate', () => {
   if (audio.src === SILENT) return;
@@ -131,6 +133,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('error', async () => {
   // روابط ون درايف المؤقتة تنتهي بعد مدة؛ نجيب رابط جديد ونكمل من نفس المكان
   if (!cur || retrying || !audio.src || audio.src === SILENT) return;
+  FX.corsFailed(); // إذا رفض الرابط CORS نعيد التشغيل بدون موجات حقيقية
   retrying = true;
   const pos = lastPos || (prog(cur.id) || {}).pos || 0, id = cur.id;
   try { const url = await src().stream(id); if (!cur || cur.id !== id) return; pendingSeek = pos; audio.src = url; if (wantPlay) audio.play().catch(() => {}); }
@@ -182,6 +185,7 @@ function renderPlayer() {
       <span class="nowp"><span class="live">${bookWave(16)}</span><span class="ell">${esc(cur.parentName || 'كتاب فردي')}</span></span>
       <button class="ib g" data-a="queue" aria-label="قائمة الأجزاء" ${n > 1 ? '' : 'style="visibility:hidden"'}>${I.list}</button></div>
     <div class="pcwrap">${cover(cur.parentName || cur.name, cur.artU || cur.thumbL || cur.thumb || covers[cur.parent], 'pcover')}</div>
+    <canvas id="viz" aria-hidden="true"></canvas>
     <div class="ptitle"><div style="min-width:0"><h2 id="plT">${esc(base(cur.name))}</h2><span class="sub">${n > 1 ? `${arNum(i + 1)} من ${arNum(n)}` : esc(cur.parentName || '')}</span></div>
       <button class="ib g" data-a="book" data-id="${esc(cur.id)}" data-parent="${esc(cur.parent || '')}" aria-label="خيارات الكتاب: تصنيف وتصدير">${I.more}</button></div>
     <div><div class="seek" id="seek" role="slider" tabindex="0" aria-label="موضع التشغيل" aria-valuemin="0"><div class="tr"></div><div class="fl" id="sFl"></div><div id="sMk"></div><div class="th" id="sTh"></div></div>
@@ -223,12 +227,14 @@ function renderChips() {
     <button class="chip g" data-a="mark" aria-label="إضافة علامة على التوقيت الحالي (B)">${I.markChip} علامة</button>
     <button class="chip g" data-a="note" aria-label="إضافة ملاحظة على التوقيت الحالي (N)">${I.plus} ملاحظة</button>`;
 }
+let freshMark = null;
 function curItems(kind) { return cur ? Object.values(data[kind]).filter(x => !x.del && x.item === cur.id).sort((a, b) => a.t - b.t) : []; }
 function renderMarkers() {
   const box = $('#sMk'); if (!box || !cur) return;
   const d = isFinite(audio.duration) && audio.src !== SILENT ? audio.duration : ((prog(cur.id) || {}).dur || cur.dur || 0);
   if (!d) { box.innerHTML = ''; return; }
-  box.innerHTML = curItems('marks').map(m => `<i class="mk" style="left:${Math.min(100, m.t / d * 100)}%"></i>`).join('') + curItems('notes').map(m => `<i class="mk n" style="left:${Math.min(100, m.t / d * 100)}%"></i>`).join('');
+  box.innerHTML = curItems('marks').map(m => `<i class="mk${m.id === freshMark ? ' fresh' : ''}" style="left:${Math.min(100, m.t / d * 100)}%"></i>`).join('') + curItems('notes').map(m => `<i class="mk n${m.id === freshMark ? ' fresh' : ''}" style="left:${Math.min(100, m.t / d * 100)}%"></i>`).join('');
+  freshMark = null;
 }
 function renderPanel() {
   const l = $('#pList'); if (!l) return;
@@ -290,7 +296,7 @@ function newEntry(kind, t, text) {
 }
 function addMark() {
   if (!cur) return;
-  const t = audio.currentTime || 0, id = newEntry('marks', t);
+  const t = audio.currentTime || 0, id = newEntry('marks', t); freshMark = id;
   scheduleSync(3000); tab = 'marks'; renderPanel(); renderMarkers();
   toast('أُضيفت علامة عند ' + fmt(t), 'تسمية', () => openEntrySheet('marks', id));
 }
@@ -354,7 +360,7 @@ function saveSheet() {
   const txt = ($('#shTx').value || '').trim();
   if (s.kind === 'notes' && !txt) { toast('اكتب الملاحظة أولاً'); return; }
   if (s.id && data[s.kind][s.id]) Object.assign(data[s.kind][s.id], { t: s.t, text: txt, u: Date.now() });
-  else { newEntry(s.kind, s.t, txt); tab = s.kind; }
+  else { freshMark = newEntry(s.kind, s.t, txt); tab = s.kind; }
   scheduleSync(3000); closeSheet(); afterEntryChange();
 }
 function openQueueSheet() {
@@ -532,7 +538,15 @@ const A = {
   edit(d) { openEntrySheet(d.k, d.id); }, del(d) { delEntry(d.k, d.id); },
   shift(d) { if (!sheetState) return; sheetState.t = Math.max(0, sheetState.t + (+d.v)); $('#shT').textContent = fmt(sheetState.t); },
   'sheet-save': saveSheet, 'sheet-close': closeSheet,
-  'open-player': openPlayer, 'close-player': closePlayer,
+  'open-player'() {
+    const from = $('#mini .cover'), p = $('#player');
+    if (!phone() || !from || !document.startViewTransition || FX.reduce()) return openPlayer();
+    from.style.viewTransitionName = 'npcover'; p.classList.add('vt');
+    const t = FX.vt(() => { from.style.viewTransitionName = ''; openPlayer(); const to = p.querySelector('.pcover'); if (to) to.style.viewTransitionName = 'npcover'; });
+    const done = () => { p.classList.remove('vt'); const to = p.querySelector('.pcover'); if (to) to.style.viewTransitionName = ''; };
+    t ? t.finished.then(done, done) : done();
+  },
+  'close-player': closePlayer,
   export: exportAll,
   book(d) { openBookSheet(d); },
   rp(d) {
@@ -566,7 +580,10 @@ const A = {
   'save-root'() { cfg.rootPath = $('#sRoot').value.trim(); cfg.rootId = ''; saveCfg(); toast('تم حفظ المجلد'); location.hash = '#/'; },
   'skip-opt'(d) { cfg.skip = +d.v; saveCfg(); render(); renderPlayer(); },
   't-pause'() { cfg.pauseOnNote = !cfg.pauseOnNote; saveCfg(); render(); },
-  't-lite'() { cfg.lite = !cfg.lite; saveCfg(); applyCfg(); render(); }
+  't-lite'() { cfg.lite = !cfg.lite; saveCfg(); applyCfg(); render(); },
+  'theme-opt'(d) { cfg.theme = d.v; saveCfg(); FX.applyTheme(true); render(); },
+  't-viz'() { cfg.viz = cfg.viz === false; saveCfg(); render(); if (cfg.viz && !audio.paused) FX.kick(); },
+  'home-view'(d) { if (cfg.homeView === d.v) return; cfg.homeView = d.v; saveCfg(); FX.vt(render); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
@@ -599,14 +616,31 @@ window.addEventListener('pagehide', () => { saveProgress(); persist(); });
 const totop = $('#totop'); totop.innerHTML = I.up;
 totop.tabIndex = -1;
 main.addEventListener('scroll', () => { const sh = main.scrollTop > 700; if (sh !== totop.classList.contains('show')) { totop.classList.toggle('show', sh); totop.tabIndex = sh ? 0 : -1; } const fb = main.querySelector('.fbar'); if (fb) fb.classList.toggle('stuck', main.scrollTop > fb.offsetTop + 4); }, { passive: true });
+function navTransition() {
+  const a = document.activeElement, tileCover = a && a.matches && a.matches('a.tile[data-vt]') ? a.querySelector('.cover') : null;
+  const from = vtFrom || tileCover || lastTileCover; vtFrom = null; lastTileCover = null;
+  if (!from || !from.isConnected || !/^#\/f\//.test(location.hash) || !document.startViewTransition || FX.reduce()) return false;
+  from.style.viewTransitionName = 'bookcover';
+  const t = FX.vt(async () => {
+    from.style.viewTransitionName = '';
+    render();
+    for (let i = 0; i < 20 && !document.querySelector('.fhead .stack .cover'); i++) await new Promise(r => setTimeout(r, 20));
+    const to = document.querySelector('.fhead .stack .cover'); if (to) to.style.viewTransitionName = 'bookcover';
+  });
+  const clear = () => { const to = document.querySelector('.fhead .stack .cover'); if (to) to.style.viewTransitionName = ''; };
+  if (t) t.finished.then(clear, clear);
+  return true;
+}
+let lastTileCover = null;
+document.addEventListener('pointerdown', e => { const a = e.target.closest && e.target.closest('a.tile[data-vt]'); lastTileCover = a ? a.querySelector('.cover') : null; }, true);
 window.addEventListener('hashchange', () => {
   closePlayer();
   if (sheet.classList.contains('open')) { if (noteDirty()) { saveSheet(); toast('حُفظت الملاحظة'); } else { sheetState = null; closeSheet(); } }
-  render();
+  if (!navTransition()) render();
 });
 
 /* ---------- boot ---------- */
-function applyCfg() { document.body.classList.toggle('lite', !!cfg.lite); }
+function applyCfg() { document.body.classList.toggle('lite', !!cfg.lite); FX.applyTheme(true); }
 async function boot() {
   applyCfg();
   try { await handleRedirect(); } catch (e) { toast('تعذّر إكمال تسجيل الدخول'); console.warn(e); }
