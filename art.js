@@ -112,7 +112,7 @@ const ART = (() => {
     return (await id3Art(url).catch(() => null)) || null;
   }
 
-  /* أغلفة الوضع التجريبي: نفس لغة الأغلفة الاحتياطية (تدرّج عميق، ختم أصفر، عنوان عربي كبير) */
+  /* أغلفة الوضع التجريبي: نفس لغة الأغلفة الاحتياطية (تدرّج عميق وعنوان عربي كبير) */
   async function demoArt(it) {
     if (!it.folder && hash(it.name) % 5 === 0) return null;
     try { await document.fonts.load('700 40px "IBM Plex Sans Arabic"'); } catch {}
@@ -125,8 +125,6 @@ const ART = (() => {
     x.fillStyle = lt; x.fillRect(0, 0, S, S);
     const sh = x.createLinearGradient(0, S * .4, 0, S); sh.addColorStop(0, 'rgba(6,8,18,0)'); sh.addColorStop(1, 'rgba(6,8,18,.6)');
     x.fillStyle = sh; x.fillRect(0, 0, S, S);
-    // ختم المكتبة
-    x.save(); x.translate(S - 38 - 46, 38); x.scale(46 / 155, 46 / 155); x.fillStyle = '#F8DB00'; x.fill(new Path2D(LOGO_FRAME), 'evenodd'); x.restore();
     // العنوان: حتى 3 أسطر، محاذاة يمين، من الأسفل
     const t = base(it.name).replace(/^\d+\s*-\s*/, '');
     x.fillStyle = '#fff'; x.textAlign = 'right'; x.direction = 'rtl'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 6;
@@ -140,7 +138,7 @@ const ART = (() => {
   }
 
   async function load(it) {
-    const key = (it.folder ? 'f:' : '') + it.id;
+    const key = (it.folder ? 'f:' : '') + (cfg.demo ? 'd2:' : '') + it.id;
     if (it.thumbL || it.thumb) return it.thumbL || it.thumb;
     if (it.folder) {
       if (cfg.demo) { const b = await demoArt(it); return b ? URL.createObjectURL(b) : ''; }
@@ -164,7 +162,7 @@ const ART = (() => {
   }
   function forItem(it) {
     if (!it || !it.id) return Promise.resolve('');
-    const key = (it.folder ? 'f:' : '') + it.id;
+    const key = (it.folder ? 'f:' : '') + (cfg.demo ? 'd2:' : '') + it.id;
     if (urls.has(key)) return Promise.resolve(urls.get(key));
     if (pending.has(key)) return pending.get(key);
     const p = load(it).then(u => { urls.set(key, u || ''); pending.delete(key); return u || ''; }).catch(() => { pending.delete(key); return ''; });

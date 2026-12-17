@@ -182,7 +182,7 @@ function renderPlayer() {
   const sk = cfg.skip;
   pl.innerHTML = `
     <div class="hdr"><button class="ib g close-pl" data-a="close-player" aria-label="إغلاق المشغّل">${I.down}</button>
-      <span class="nowp"><span class="live">${bookWave(16)}</span><span class="ell">${esc(cur.parentName || 'كتاب فردي')}</span></span>
+      <span class="nowp"><span class="live">${liveBars(16)}</span><span class="ell">${esc(cur.parentName || 'كتاب فردي')}</span></span>
       <button class="ib g" data-a="queue" aria-label="قائمة الأجزاء" ${n > 1 ? '' : 'style="visibility:hidden"'}>${I.list}</button></div>
     <div class="pcwrap">${cover(cur.parentName || cur.name, cur.artU || cur.thumbL || cur.thumb || covers[cur.parent], 'pcover')}</div>
     <canvas id="viz" aria-hidden="true"></canvas>
@@ -200,7 +200,7 @@ function renderPlayer() {
     <div class="chips" id="chips"></div>
     <div class="panel"><div class="seg" role="tablist"><button role="tab" data-a="tab" data-v="marks" id="tbM"></button><button role="tab" data-a="tab" data-v="notes" id="tbN"></button></div><div id="pList"></div></div>`;
   bindSeek();
-  mini.innerHTML = `<button class="open" data-a="open-player" aria-label="فتح المشغّل">${cover(cur.parentName || cur.name, cur.artU || cur.thumb || covers[cur.parent], '', false)}<span class="tx"><b>${esc(base(cur.name))}</b><span class="mt"><span class="live">${bookWave(12)}</span><span class="mono" id="mT">0:00</span></span></span></button><button class="ib" data-a="pp" id="mPP" aria-label="تشغيل"></button><div class="mbar"><i id="mB"></i></div>`;
+  mini.innerHTML = `<button class="open" data-a="open-player" aria-label="فتح المشغّل">${cover(cur.parentName || cur.name, cur.artU || cur.thumb || covers[cur.parent], '', false)}<span class="tx"><b>${esc(base(cur.name))}</b><span class="mt"><span class="live">${liveBars(12)}</span><span class="mono" id="mT">0:00</span></span></span></button><button class="ib" data-a="pp" id="mPP" aria-label="تشغيل"></button><div class="mbar"><i id="mB"></i></div>`;
   if (!mini.classList.contains('show')) { mini.classList.add('show', 'pop'); setTimeout(() => mini.classList.remove('pop'), 400); }
   renderPP(); renderChips(); renderTime(); renderMarkers(); renderPanel();
 }

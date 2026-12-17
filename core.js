@@ -103,6 +103,8 @@ const I = {
 const eq = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>';
 /* شعار الموقع: إطار أصفر داخله سماعة وموجات صوت تتحرك أثناء التشغيل */
 const LOGO_FRAME = 'M0 178V49A49 49 0 0 1 49 0h106v178zM18.3 159.7h118.4V18.3H50A31.7 31.7 0 0 0 18.3 50z';
+// مؤشّر «يُشغَّل الآن»: أعمدة صوت بسيطة بلون الواجهة (الشعار الكامل يبقى للشاشات الفارغة فقط)
+const liveBars = (s = 14) => `<svg class="bw eq" width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><rect class="w w1" x="1" y="4" width="2.6" height="8" rx="1.3"/><rect class="w w2" x="5" y="2" width="2.6" height="12" rx="1.3"/><rect class="w w3" x="9" y="4" width="2.6" height="8" rx="1.3"/><rect class="w w4" x="13" y="6" width="2.6" height="4" rx="1.3"/></g></svg>`;
 const bookWave = (s = 28) => `<svg class="bw" width="${Math.round(s * .87)}" height="${s}" viewBox="0 0 155 178" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO_FRAME}"/><path d="M40 104a37.5 37.5 0 0 1 75 0" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="32" y="97" width="19" height="38" rx="8" fill="currentColor"/><rect x="104" y="97" width="19" height="38" rx="8" fill="currentColor"/><g fill="currentColor"><rect class="w w1" x="60" y="104" width="6" height="22" rx="3"/><rect class="w w2" x="70" y="98" width="6" height="34" rx="3"/><rect class="w w3" x="80" y="104" width="6" height="22" rx="3"/><rect class="w w4" x="90" y="109" width="6" height="12" rx="3"/></g></svg>`;
 
 /* ---------- config & state ---------- */

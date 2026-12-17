@@ -124,7 +124,7 @@ function viewHome() {
   const my = seq;
   main.innerHTML = `<div class="wrap view">
     <div class="hdr"><div><h1 class="t">مكتبتي</h1><div class="sub">${cfg.demo ? 'الوضع التجريبي' : 'مرتبطة بـ OneDrive'}</div></div>
-      <div class="seg vsw" role="group" aria-label="طريقة العرض"><button data-a="home-view" data-v="shelf" class="${cfg.homeView === 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView === 'shelf'}">${I.shelf}<span>رف</span></button><button data-a="home-view" data-v="grid" class="${cfg.homeView !== 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView !== 'shelf'}">${I.grid}<span>شبكة</span></button></div></div>
+      <div class="seg vsw" role="group" aria-label="طريقة العرض"><button data-a="home-view" data-v="shelf" class="${cfg.homeView === 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView === 'shelf'}">${I.folder}<span>مجلدات</span></button><button data-a="home-view" data-v="grid" class="${cfg.homeView !== 'shelf' ? 'on' : ''}" aria-pressed="${cfg.homeView !== 'shelf'}">${I.grid}<span>أغلفة</span></button></div></div>
     <div id="fb"></div>
     <div id="homeBody" class="wrap"><div class="sk" style="height:116px"></div><div class="sk" style="height:150px"></div><div class="sk" style="height:220px"></div></div>
   </div>`;
@@ -145,7 +145,7 @@ function viewHome() {
   src().rootId().then(id => listChildren(id, list => { items = list; draw(); })).catch(e => { if (my === seq) $('#homeBody').innerHTML = viewError(e); });
 }
 function shelfOpen(it, el) {
-  if (it.folder) { vtFrom = el.querySelector('.sp'); location.hash = '#/f/' + encodeURIComponent(it.id); }
+  if (it.folder) { vtFrom = el.querySelector('.art.on') || el.querySelector('.front'); location.hash = '#/f/' + encodeURIComponent(it.id); }
   else openBookSheet({ id: it.id, parent: it.parent || '' });
 }
 let vtFrom = null; /* العنصر الذي يتحوّل إلى غلاف الصفحة التالية */
@@ -161,15 +161,15 @@ function homeBody(items, deep) {
       const playing = cur && cur.id === c.id && !audio.paused;
       h += `<button class="cont g${rise(n++)}" data-a="resume" data-id="${esc(c.id)}" data-parent="${esc(c.parent)}">
         ${cover(c.parentName || c.name, c.thumb, '', true, { id: c.id, name: c.name })}
-        <div class="tx"><span>${playing ? `<span class="live">${bookWave(14)}</span> يُشغَّل الآن` : 'أكمل الاستماع'}</span><b>${esc(base(c.name))}</b><span>${esc(c.parentName || 'كتاب')}${dur && p ? ' · بقي <span class="mono">' + fmt(dur - p.pos) + '</span>' : ''}</span><div class="bar"><i style="width:${pct}%"></i></div></div>
+        <div class="tx"><span>${playing ? `<span class="live">${liveBars(14)}</span> يُشغَّل الآن` : 'أكمل الاستماع'}</span><b>${esc(base(c.name))}</b><span>${esc(c.parentName || 'كتاب')}${dur && p ? ' · بقي <span class="mono">' + fmt(dur - p.pos) + '</span>' : ''}</span><div class="bar"><i style="width:${pct}%"></i></div></div>
         <span class="pbtn" aria-hidden="true">${playing ? I.pause(18) : I.play(18)}</span></button>`;
     }
     const more = rec.slice(1, 8);
     if (more.length) h += `<section class="sec"><h2>استمعت مؤخراً</h2><div class="tiles">${more.map((r, i) => `<button class="tile sm${rise(i + 1)}" data-a="rp" data-id="${esc(r.id)}" data-parent="${esc(r.parent)}" aria-label="تشغيل ${esc(base(r.name))}"><div class="stack single">${cover(r.parentName || r.name, r.thumb, '', true, { id: r.id, name: r.name })}</div><b>${esc(base(r.name))}</b><small>${esc(r.parentName || 'كتاب')}</small></button>`).join('')}</div></section>`;
   }
   if (plain && cfg.homeView === 'shelf' && (folders.length || books.length)) {
-    h += `<section class="sec"><h2>رفّي <small>${plr(folders.length + books.length, 'book')}</small></h2><div class="shelf" id="shelf" role="list" aria-label="رف الكتب"></div>
-      <p class="shint">${matchMedia('(pointer:coarse)').matches ? 'اضغط مطوّلاً على كتاب واسحبه لترتيب رفّك، أو ارمِه بسرعة.' : 'اسحب أي كتاب لترتيب رفّك، أو ارمِه بسرعة. من الكيبورد: Shift مع الأسهم.'}</p></section>`;
+    h += `<section class="sec"><h2>مكتبتي <small>${plr(folders.length + books.length, 'book')}</small></h2><div class="desk" id="shelf" role="list" aria-label="المجلدات والكتب"></div>
+      <p class="shint">${matchMedia('(pointer:coarse)').matches ? 'المس المجلد ليفتح، واضغط مطوّلاً واسحبه لترتيب مكتبتك.' : 'مرّر المؤشر على المجلد ليفتح، واسحبه لترتيب مكتبتك. من الكيبورد: Shift مع الأسهم.'}</p></section>`;
   } else {
     if (folders.length) h += `<section class="sec"><h2>السلاسل <small>${folders.length}</small></h2><div class="tiles">${folders.map((f, i) => tile(f, i)).join('')}</div></section>`;
     if (books.length) h += `<section class="sec"><h2>كتب فردية <small>${books.length}</small></h2><div class="list g">${books.map((b, i) => bookRow(b, i)).join('')}</div></section>`;
@@ -191,7 +191,7 @@ function tile(f, i) {
 }
 function bookRow(b, i = 0) {
   const p = prog(b.id), dur = (p && p.dur) || b.dur, st = trackStatus(b.id, dur), isCur = cur && cur.id === b.id;
-  const end = isCur ? `<span class="live">${bookWave(14)}</span>` : st === 'done' ? `<span class="pill done">مكتمل</span>` : st === 'prog' && dur && p ? `<span class="pill">${Math.round(p.pos / dur * 100)}٪</span>` : `<span class="pill new">جديد</span>`;
+  const end = isCur ? `<span class="live">${liveBars(14)}</span>` : st === 'done' ? `<span class="pill done">مكتمل</span>` : st === 'prog' && dur && p ? `<span class="pill">${Math.round(p.pos / dur * 100)}٪</span>` : `<span class="pill new">جديد</span>`;
   return `<div class="row ${isCur ? 'cur' : ''}${rise(i)}"><button class="rmain" data-a="rp" data-id="${esc(b.id)}" data-parent="${esc(b.parent)}">${cover(b.name, b.thumb, '', false, b)}<span class="tx"><b>${esc(base(b.name))}${tagDots(b.id)}</b><span>${dur ? fmtLong(dur) : 'ملف صوتي'}</span>${st === 'prog' && dur && p ? `<span class="bar thin"><i style="width:${p.pos / dur * 100}%"></i></span>` : ''}</span><span class="end">${end}</span></button>${moreBtn(b.id, b.parent, b.name)}</div>`;
 }
 const moreBtn = (id, parent, name, folder) => `<button class="more" data-a="book" data-id="${esc(id)}" data-parent="${esc(parent || '')}"${folder ? ' data-folder="1"' : ''} aria-label="خيارات «${esc(base(name))}»">${I.more}</button>`;
