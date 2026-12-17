@@ -73,8 +73,7 @@ function setHue(n) { FX.setPlayerTone(n, cur && cur.artU); }
 
 /* ---------- خلفية الموقع: صورة الكتاب المشغّل ---------- */
 let DEFAULT_BG = '';
-/* صورة الخلفية الافتراضية: نسخة أخف للجوال، ونسخة عالية الدقة للشاشات الكبيرة */
-(() => { const f = matchMedia('(min-width:900px)').matches || devicePixelRatio > 2.5 ? 'default-cover.jpg' : 'default-cover-m.jpg'; const im = new Image(); im.onload = () => { DEFAULT_BG = new URL(f, location.href).href; if (!bgUrl) { bgUrl = null; setBg(cur && cur.artU || ''); } }; im.src = f; })();
+/* بدون صورة افتراضية: إذا ما للكتاب غلاف تبقى الخلفية بألوان المحتوى فقط */
 let bgUrl = null, bgFlip = 0;
 function setBg(u) {
   const want = u || DEFAULT_BG || '';

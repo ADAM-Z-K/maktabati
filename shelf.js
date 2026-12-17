@@ -33,6 +33,16 @@ const SHELF = (() => {
     host.style.height = (rows ? rows * chh + (rows - 1) * GY : 0) + 'px';
   }
 
+  /* ظهر المجلد بلسان منحني، مرسوم كـ SVG حتى تمشي لمعة الحافة مع الانحناء */
+  const BACK = 'M0,17 Q0,11 6,11 L50,11 C55,11 56,2 62,2 L94,2 Q100,2 100,8 L100,74 Q100,80 94,80 L6,80 Q0,80 0,74 Z';
+  let uid = 0;
+  function backSVG() {
+    const n = ++uid;
+    return `<svg class="back" viewBox="0 0 100 80" preserveAspectRatio="none" aria-hidden="true"><defs>
+      <linearGradient id="fg${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s1"/><stop offset="1" class="s2"/></linearGradient>
+      <linearGradient id="fr${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="r1"/><stop offset=".38" class="r0"/><stop offset=".72" class="r0"/><stop offset="1" class="r2"/></linearGradient></defs>
+      <path d="${BACK}" fill="url(#fg${n})"/><path d="${BACK}" class="rim" stroke="url(#fr${n})"/></svg>`;
+  }
   function cardHTML(it) {
     const st = statusOf(it), isCur = !!(cur && (cur.id === it.id || (it.folder && cur.parent === it.id)));
     const name = esc(base(it.name)), h = hue(it.name);
@@ -42,14 +52,14 @@ const SHELF = (() => {
     if (it.folder) {
       const sub = it.count ? plr(it.count, 'item') : 'مجلد';
       return `<button class="dk fo${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" aria-roledescription="مجلد" aria-label="${label}">
-        <span class="dkin"><span class="back"></span>
+        <span class="dkin">${backSVG()}
           <span class="papers" aria-hidden="true"><i></i><i></i><i class="art"></i></span>
           <span class="front"><span class="ttl"><b>${name}</b>${live}</span><small>${sub}${st === 'prog' ? ' · ' + ST.prog : ''}</small>${badge}</span>
         </span></button>`;
     }
     const p = prog(it.id), dur = (p && p.dur) || it.dur, pct = st === 'prog' && dur && p ? Math.min(100, p.pos / dur * 100) : 0;
     return `<button class="dk fi${isCur ? ' cur' : ''}" data-id="${esc(it.id)}" style="--fh:${h}" aria-roledescription="ملف" aria-label="${label}">
-      <span class="dkin"><span class="doc"><i class="art"></i>${pct ? `<span class="pbar"><i style="width:${pct}%"></i></span>` : ''}${badge}</span>
+      <span class="dkin"><span class="doc"><i class="art"></i><span class="dname"><b>${name}</b></span>${pct ? `<span class="pbar"><i style="width:${pct}%"></i></span>` : ''}${badge}</span>
         <span class="meta"><span class="ttl"><b>${name}</b>${live}</span><small>${dur ? fmtLong(dur) : 'ملف صوتي'}</small></span>
       </span></button>`;
   }
@@ -81,11 +91,12 @@ const SHELF = (() => {
     }
     entered = true;
     // الغلاف داخل المجلد/الملف، ولون الزجاج من اللون الغالب في الغلاف
-    for (const b of B.values()) {
+    // الوضع التجريبي ما فيه أغلفة حقيقية: نكتفي بالاسم على الملف بدل كتل لونية مولَّدة
+    if (!cfg.demo) for (const b of B.values()) {
       const it = Object.assign({}, b.it, b.it.folder ? { folder: true, thumb: folderCover(b.it) } : {});
       ART.forItem(it).then(u => {
         if (!u || !b.el.isConnected) return null;
-        const a = b.el.querySelector('.art'); if (a) { a.style.backgroundImage = `url("${u}")`; a.classList.add('on'); }
+        const a = b.el.querySelector('.art'); if (a) { a.style.backgroundImage = `url("${u}")`; a.classList.add('on'); b.el.classList.add('has-art'); }
         return FX.tone(u);
       }).then(t => { if (t && t.s > 14 && b.el.isConnected) { b.el.style.setProperty('--fh', t.h); b.el.style.setProperty('--fs', Math.min(72, Math.max(34, t.s)) + '%'); } }).catch(() => {});
     }
@@ -173,7 +184,7 @@ const SHELF = (() => {
       if (!drag || drag.b !== b) return;
       clearTimeout(drag.hold);
       const wasLive = drag.live, quick = performance.now() - drag.t < 400 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8;
-      if (!wasLive) { drag = null; unpeek(el); if (quick && e.type === 'pointerup') open(b); return; }
+      if (!wasLive) { drag = null; unpeek(el); if (quick && e.type === 'pointerup') b.tap = performance.now(); return; }
       el.classList.remove('lift', 'peek'); host.classList.remove('dragging');
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 1100 && !FX.reduce()) {
@@ -187,7 +198,8 @@ const SHELF = (() => {
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', () => { if (drag && drag.b === b) { clearTimeout(drag.hold); el.classList.remove('lift', 'peek'); host.classList.remove('dragging'); drag = null; layout(); wake(); } });
-    el.addEventListener('click', e => { e.preventDefault(); if (e.detail === 0) open(b); }); // تفعيل بالكيبورد
+    // نفتح عند «click» لا عند رفع الإصبع: وإلا تقع نقرة اللمس اللاحقة على خلفية النافذة اللي انفتحت فتقفلها
+    el.addEventListener('click', e => { e.preventDefault(); if (e.detail === 0 || (b.tap && performance.now() - b.tap < 700)) { b.tap = 0; open(b); } });
     el.addEventListener('keydown', e => {
       const map = { ArrowLeft: 1, ArrowRight: -1, ArrowDown: cols, ArrowUp: -cols }, dir = map[e.key];
       if (!dir) return;
